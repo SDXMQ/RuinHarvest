@@ -19,6 +19,8 @@ var is_crouching: bool = false
 var is_sprinting: bool = false
 var _overweight_tier: int = 0
 var ui_input_blocked: bool = false
+var active_vehicle: Node2D = null
+var custom_death_handler: Callable = Callable()
 
 var is_channeling: bool = false
 var channel_timer: float = 0.0
@@ -224,12 +226,19 @@ func _ready() -> void:
 	EventBus.player_died.connect(_on_death)
 
 func _process(_delta: float) -> void:
-	if hp <= 0 or _is_dying or ui_input_blocked:
+	if hp <= 0 or _is_dying or ui_input_blocked or is_instance_valid(active_vehicle):
 		return
 	look_at(get_global_mouse_position())
 
 func _physics_process(delta: float) -> void:
 	if hp <= 0: return
+	if is_instance_valid(active_vehicle):
+		velocity = Vector2.ZERO
+		is_sprinting = false
+		if player_camera:
+			player_camera.is_aiming_ads = false
+		_handle_channeling(delta)
+		return
 	if ui_input_blocked:
 		is_sprinting = false
 		if player_camera:
@@ -242,6 +251,29 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hp <= 0 or ui_input_blocked: return
+	if is_instance_valid(active_vehicle):
+		var is_key_ev: bool = event is InputEventKey and event.is_pressed() and not event.is_echo()
+		var key_code: int = (event.physical_keycode if event.physical_keycode != 0 else event.keycode) if is_key_ev else 0
+		if event.is_action_pressed("interact") or key_code == KEY_E:
+			if active_vehicle.has_method("dismount"):
+				active_vehicle.dismount()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("flashlight") or key_code == KEY_F:
+			if active_vehicle.has_method("toggle_headlights"):
+				var hl_on: bool = active_vehicle.toggle_headlights()
+				if EventBus and EventBus.has_signal("event_logged"):
+					EventBus.event_logged.emit("[icon:power] 차량 전조등: %s" % ("ON" if hl_on else "OFF"))
+			get_viewport().set_input_as_handled()
+			return
+		if key_code == KEY_H:
+			if SoundManager:
+				SoundManager.play("car_horn")
+			if EventBus and EventBus.has_signal("noise_created"):
+				EventBus.noise_created.emit(active_vehicle.global_position, 380.0, "vehicle")
+			get_viewport().set_input_as_handled()
+			return
+		return
 	
 	if event.is_action_pressed("flashlight"):
 		player_lighting.toggle_flashlight()
@@ -761,6 +793,8 @@ func _on_death() -> void:
 	if _is_dying:
 		return
 	_is_dying = true
+	if is_instance_valid(active_vehicle) and active_vehicle.has_method("dismount"):
+		active_vehicle.dismount()
 	if is_channeling:
 		cancel_channeling()
 	velocity = Vector2.ZERO
@@ -779,5 +813,8 @@ func _on_death() -> void:
 		get_tree().paused = false
 		if GameManager:
 			GameManager.is_paused = false
-			GameManager.end_raid("kia", cur_items)
+			if custom_death_handler.is_valid():
+				custom_death_handler.call()
+			else:
+				GameManager.end_raid("kia", cur_items)
 	)

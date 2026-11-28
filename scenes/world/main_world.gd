@@ -57,6 +57,9 @@ var current_spawner_window: Control = null
 const EnemyScene = preload("res://scenes/entities/enemies/enemy.tscn")
 const AirdropCrateScript = preload("res://scenes/world/objects/airdrop_crate.gd")
 const FieldObjectiveScript = preload("res://scenes/world/objects/field_objective.gd")
+const DrivableCarScript = preload("res://scenes/world/objects/drivable_car.gd")
+var vehicle_hud_panel: PanelContainer = null
+var vehicle_hud_label: Label = null
 var enemy_spawn_timer: float = 18.0
 var max_enemies_count: int = 10
 var airdrop_timer: float = 65.0
@@ -283,6 +286,7 @@ func _ready() -> void:
 	
 	# 플레이어 인스턴스화 및 씬 트리 등록 (@onready 컴포넌트 초기화 선행)
 	player = PlayerScene.instantiate()
+	var is_returning_from_interior: bool = GameManager != null and (GameManager.current_world_data.has("current_interior") or GameManager.current_world_data.has("return_world_pos"))
 	var spawn_pos = Vector2.ZERO
 	if GameManager and GameManager.current_world_data.has("current_interior"):
 		var info = GameManager.current_world_data["current_interior"]
@@ -331,6 +335,9 @@ func _ready() -> void:
 	
 	# 초기 청크 로드
 	chunk_manager.update_chunks(player.global_position)
+	if not is_returning_from_interior:
+		_spawn_starter_drivable_car()
+	_setup_vehicle_hud()
 	if GameManager:
 		GameManager.reveal_map_fog_at(player.global_position)
 	_last_fog_reveal_pos = player.global_position
@@ -562,6 +569,21 @@ func _input(event: InputEvent) -> void:
 	if is_inv_key:
 		_open_inventory_window()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and player:
+		var kcode: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if kcode == KEY_T:
+			var near_car := _get_nearby_or_active_drivable_car(72.0)
+			if near_car and near_car.get("trunk_inventory") != null:
+				if SoundManager:
+					SoundManager.play("car_trunk_open")
+				_open_loot_window(near_car.trunk_inventory, "전술 차량 트렁크")
+				get_viewport().set_input_as_handled()
+		elif kcode == KEY_R and not event.alt_pressed:
+			var svc_car := _get_nearby_or_active_drivable_car(72.0)
+			if svc_car and (player.get("active_vehicle") == svc_car or float(svc_car.get("fuel")) < float(svc_car.get("max_fuel")) or float(svc_car.get("hp")) < float(svc_car.get("max_hp"))):
+				_handle_vehicle_service(svc_car)
+				get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _has_open_modal_window():
@@ -917,6 +939,7 @@ func _update_weather_particles(delta: float) -> void:
 func _process(delta: float) -> void:
 	if player:
 		player.ui_input_blocked = _has_open_modal_window()
+		_update_vehicle_hud()
 		chunk_manager.update_chunks(player.global_position)
 		if player.global_position.distance_to(_last_fog_reveal_pos) >= 24.0:
 			if GameManager:
@@ -1146,6 +1169,12 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 	var loot_title = ""
 	var slots = 8
 	
+	if type == TileManager.INTERACT_DRIVABLE_CAR:
+		var best_car := _find_closest_drivable_car_at(world_pos, 96.0)
+		if best_car and player and best_car.has_method("try_board"):
+			best_car.try_board(player)
+		return
+
 	if type == TileManager.INTERACT_MANHOLE:
 		if player and not player.is_channeling:
 			if SoundManager: SoundManager.play("manhole_open")
@@ -1355,6 +1384,152 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 				SoundManager.play("crate_open")
 		_open_loot_window(inv, loot_title)
 
+
+func _find_closest_drivable_car_at(target_pos: Vector2, max_dist: float) -> Node2D:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	var best: Node2D = null
+	var best_d: float = max_dist
+	for dc in get_tree().get_nodes_in_group("drivable_cars"):
+		if is_instance_valid(dc) and dc is Node2D:
+			var d: float = target_pos.distance_to(dc.global_position)
+			if d < best_d:
+				best_d = d
+				best = dc
+	return best
+
+func _get_nearby_or_active_drivable_car(max_dist: float = 72.0) -> Node2D:
+	if player and player.get("active_vehicle") != null and is_instance_valid(player.get("active_vehicle")):
+		return player.active_vehicle as Node2D
+	if not player:
+		return null
+	return _find_closest_drivable_car_at(player.global_position, max_dist)
+
+func _spawn_starter_drivable_car() -> void:
+	if not player or not entities_layer:
+		return
+	var p_tile := Vector2i(int(floor(player.position.x / 32.0)), int(floor(player.position.y / 32.0)))
+	var best_world := player.position + Vector2(96.0, 0.0)
+	var found_road: bool = false
+	if chunk_manager and chunk_manager.ground_layer:
+		var g_layer: TileMapLayer = chunk_manager.ground_layer
+		var best_dist_sq: float = 1e12
+		for dy in range(-18, 19):
+			for dx in range(-18, 19):
+				var t := p_tile + Vector2i(dx, dy)
+				if g_layer.get_cell_source_id(t) != -1:
+					var atlas := g_layer.get_cell_atlas_coords(t)
+					if TileManager.is_road_asphalt(atlas):
+						var obj_empty: bool = chunk_manager.object_layer == null or chunk_manager.object_layer.get_cell_source_id(t) == -1
+						if obj_empty:
+							var d2 := float(dx * dx + dy * dy)
+							if d2 >= 4.0 and d2 < best_dist_sq:
+								best_dist_sq = d2
+								best_world = Vector2(t) * 32.0 + Vector2(16.0, 16.0)
+								found_road = true
+	var dcar := DrivableCarScript.new()
+	dcar.position = best_world
+	dcar.rotation_angle = 0.0
+	entities_layer.add_child(dcar)
+	if found_road and EventBus and EventBus.has_signal("event_logged"):
+		EventBus.event_logged.emit("[icon:star] 인근 도로에 주행 가능한 전술 SUV 차량이 대기 중입니다.")
+
+func _setup_vehicle_hud() -> void:
+	var hud := get_node_or_null("UI/HUD") as Control
+	if not hud or vehicle_hud_panel != null:
+		return
+	vehicle_hud_panel = PanelContainer.new()
+	vehicle_hud_panel.name = "VehicleHudPanel"
+	vehicle_hud_panel.visible = false
+	vehicle_hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	vehicle_hud_panel.offset_left = 260.0
+	vehicle_hud_panel.offset_right = -260.0
+	vehicle_hud_panel.offset_top = -126.0
+	vehicle_hud_panel.offset_bottom = -86.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.11, 0.14, 0.90)
+	sb.border_color = Color(0.32, 0.65, 0.85, 0.85)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	vehicle_hud_panel.add_theme_stylebox_override("panel", sb)
+	vehicle_hud_label = Label.new()
+	vehicle_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vehicle_hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	vehicle_hud_label.add_theme_font_size_override("font_size", 13)
+	vehicle_hud_label.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	vehicle_hud_panel.add_child(vehicle_hud_label)
+	hud.add_child(vehicle_hud_panel)
+
+func _update_vehicle_hud() -> void:
+	if vehicle_hud_panel == null or vehicle_hud_label == null:
+		return
+	var v: Node2D = player.get("active_vehicle") as Node2D if (player and player.get("active_vehicle") != null) else null
+	if not is_instance_valid(v):
+		vehicle_hud_panel.visible = false
+		return
+	vehicle_hud_panel.visible = true
+	var spd_kmh: int = int(round(absf(float(v.get("current_speed"))) * 0.25))
+	var f_pct: int = int(round(clampf(float(v.get("fuel")) / maxf(1.0, float(v.get("max_fuel"))), 0.0, 1.0) * 100.0))
+	var h_pct: int = int(round(clampf(float(v.get("hp")) / maxf(1.0, float(v.get("max_hp"))), 0.0, 1.0) * 100.0))
+	var hl_txt: String = "ON" if bool(v.get("headlights_on")) else "OFF"
+	vehicle_hud_label.text = "속도 %d km/h  |  연료 %d%%  |  내구도 %d%%  |  전조등 %s  ||  [E] 하차  [F] 전조등  [H] 경적  [T] 트렁크  [R] 주유/수리" % [spd_kmh, f_pct, h_pct, hl_txt]
+
+func _consume_single_item_from_grid(grid: InventoryGrid, item_id: String) -> bool:
+	if not grid:
+		return false
+	var found: Dictionary = grid.find_item_recursive_by_predicate(func(it: Dictionary) -> bool:
+		return String(it.get("id", "")) == item_id
+	)
+	if found.is_empty():
+		return false
+	var target_item: Dictionary = found.get("item", {})
+	var target_grid: InventoryGrid = found.get("grid", grid)
+	if target_item.is_empty() or target_grid == null:
+		return false
+	var amt: int = int(target_item.get("amount", 1))
+	if amt > 1:
+		target_item["amount"] = amt - 1
+		target_grid.grid_changed.emit()
+	else:
+		target_grid.remove_item_by_uid_recursive(String(target_item.get("uid", "")))
+	return true
+
+func _handle_vehicle_service(car: Node2D) -> void:
+	if not car or not player or not player.inventory_grid:
+		return
+	var cur_fuel: float = float(car.get("fuel"))
+	var max_f: float = float(car.get("max_fuel"))
+	var cur_hp: float = float(car.get("hp"))
+	var max_h: float = float(car.get("max_hp"))
+	if cur_fuel < max_f:
+		if _consume_single_item_from_grid(player.inventory_grid, "연료통"):
+			var added: float = car.refuel(40.0) if car.has_method("refuel") else 0.0
+			if SoundManager:
+				SoundManager.play("pickup")
+			if EventBus and EventBus.has_signal("event_logged"):
+				EventBus.event_logged.emit("[icon:star] 비상 연료통 사용: 차량 연료 +%.0f%% 주유 완료!" % added)
+			return
+	if cur_hp < max_h:
+		if _consume_single_item_from_grid(player.inventory_grid, "기계 부품"):
+			var rep_m: float = car.repair_hull(45.0) if car.has_method("repair_hull") else 0.0
+			if SoundManager:
+				SoundManager.play("repair_hammer")
+			if EventBus and EventBus.has_signal("event_logged"):
+				EventBus.event_logged.emit("[icon:wrench] 기계 부품으로 차량 수리 (+%.0f 내구도)" % rep_m)
+			return
+		elif _consume_single_item_from_grid(player.inventory_grid, "고철"):
+			var rep_s: float = car.repair_hull(25.0) if car.has_method("repair_hull") else 0.0
+			if SoundManager:
+				SoundManager.play("repair_hammer")
+			if EventBus and EventBus.has_signal("event_logged"):
+				EventBus.event_logged.emit("[icon:wrench] 고철로 차량 응급 수리 (+%.0f 내구도)" % rep_s)
+			return
+	if cur_fuel >= max_f and cur_hp >= max_h:
+		if EventBus and EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:star] 차량 연료와 내구도가 최대 상태입니다.")
+	else:
+		if EventBus and EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:warn] 주유/수리에 필요한 [연료통], [고철] 또는 [기계 부품]이 배낭에 없습니다.")
 
 func _enter_manhole_sewer(manhole_tile: Vector2i) -> void:
 	if not GameManager:

@@ -518,13 +518,22 @@ func generate_chunk(chunk_pos: Vector2i) -> Dictionary:
 			
 			if road_mask[idx] == 1:
 				var rt = tiles[idx]
-				if rt == TileManager.TILE_ROAD and abs(wx) > 8 and abs(wy) > 8 and chunk_rng.randf() < 0.0035:
-					entities.append({
-						"type": "car",
-						"wx": wx,
-						"wy": wy,
-						"rotation": chunk_rng.randf_range(-0.18, 0.18)
-					})
+				if rt == TileManager.TILE_ROAD and abs(wx) > 8 and abs(wy) > 8:
+					var car_roll := chunk_rng.randf()
+					if car_roll < 0.0035:
+						entities.append({
+							"type": "car",
+							"wx": wx,
+							"wy": wy,
+							"rotation": chunk_rng.randf_range(-0.18, 0.18)
+						})
+					elif car_roll < 0.0047:
+						entities.append({
+							"type": "drivable_car",
+							"wx": wx,
+							"wy": wy,
+							"rotation": 0.0
+						})
 			elif sidewalk_mask[idx] == 0:
 				var biome = get_biome(wx, wy)
 				var spawn_roll = chunk_rng.randf()

@@ -7,6 +7,7 @@ const TILE_SIZE: int = 32
 
 const WaterFoliageShader = preload("res://graphics/shaders/water_foliage.gdshader")
 const CarScene = preload("res://scenes/world/objects/car.tscn")
+const DrivableCarScript = preload("res://scenes/world/objects/drivable_car.gd")
 
 var loaded_chunks: Dictionary = {}
 var active_chunks: Array[Vector2i] = []
@@ -34,6 +35,7 @@ var _last_rain_fx: float = -1.0
 var _last_wind_fx: float = -1.0
 
 var chunk_entities: Dictionary = {} # chunk_pos (Vector2i) -> Array[Node]
+var _spawned_drivable_keys: Dictionary = {} # Vector2i -> bool
 
 # 현재 플레이어가 들어가 있는 건물 정보 및 지붕 페이드 트윈
 var current_inside_building: Dictionary = {}
@@ -540,6 +542,8 @@ func load_chunk(chunk_pos: Vector2i) -> void:
 
 	# 동적 엔티티 스폰 (차량 등)
 	if chunk_data.has("entities"):
+		var parent_node := get_parent()
+		var ent_container: Node = parent_node.get_node_or_null("Entities") if parent_node else null
 		for ent_data in chunk_data["entities"]:
 			if ent_data["type"] == "car":
 				var car = CarScene.instantiate()
@@ -548,6 +552,17 @@ func load_chunk(chunk_pos: Vector2i) -> void:
 				car.rotation_angle = ent_data["rotation"]
 				object_layer.add_child(car)
 				chunk_entities[chunk_pos].append(car)
+			elif ent_data["type"] == "drivable_car":
+				var d_key := Vector2i(int(ent_data["wx"]), int(ent_data["wy"]))
+				if not _spawned_drivable_keys.has(d_key):
+					_spawned_drivable_keys[d_key] = true
+					var dcar := DrivableCarScript.new()
+					dcar.position = Vector2(ent_data["wx"] * TILE_SIZE + TILE_SIZE/2.0, ent_data["wy"] * TILE_SIZE + TILE_SIZE/2.0)
+					dcar.rotation_angle = float(ent_data.get("rotation", 0.0))
+					if ent_container:
+						ent_container.add_child(dcar)
+					else:
+						object_layer.add_child(dcar)
 
 	if door_indicator_overlay:
 		door_indicator_overlay.queue_redraw()

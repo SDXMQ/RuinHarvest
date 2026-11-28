@@ -36,6 +36,9 @@ func _process(delta: float) -> void:
 	_update_interaction(delta)
 
 func _update_interaction(delta: float) -> void:
+	if player.get("active_vehicle") != null and is_instance_valid(player.get("active_vehicle")):
+		interact_prompt.emit(false, "")
+		return
 	var interact_dist = 32.0
 	var check_pos = player.global_position + Vector2.RIGHT.rotated(player.rotation) * interact_dist
 	
@@ -115,6 +118,27 @@ func _update_interaction(delta: float) -> void:
 		if interact_cooldown <= 0.0 and (Input.is_physical_key_pressed(KEY_E) or Input.is_action_just_pressed("interact")):
 			interact_cooldown = 0.35
 			object_interacted.emit(closest_corpse.global_position, interactable_tile_pos, interactable_type)
+		return
+
+	# 주행 가능 전술 차량 근접 감지 (64px 반경)
+	var nearby_cars = get_tree().get_nodes_in_group("drivable_cars")
+	var closest_car: Node2D = null
+	var min_car_dist := 64.0
+	for dc in nearby_cars:
+		if dc is Node2D and is_instance_valid(dc) and dc.get("driver") == null:
+			var d_dist: float = player.global_position.distance_to((dc as Node2D).global_position)
+			if d_dist < min_car_dist:
+				min_car_dist = d_dist
+				closest_car = dc as Node2D
+	if closest_car:
+		can_interact = true
+		prompt_text = closest_car.get_prompt_text() if closest_car.has_method("get_prompt_text") else "[E] 차량 탑승"
+		interactable_type = TileManager.INTERACT_DRIVABLE_CAR
+		interactable_tile_pos = Vector2i(int(floor(closest_car.global_position.x / 32.0)), int(floor(closest_car.global_position.y / 32.0)))
+		interact_prompt.emit(true, prompt_text)
+		if interact_cooldown <= 0.0 and (Input.is_physical_key_pressed(KEY_E) or Input.is_action_just_pressed("interact")):
+			interact_cooldown = 0.35
+			object_interacted.emit(closest_car.global_position, interactable_tile_pos, interactable_type)
 		return
 
 	# 엔티티 상호작용

@@ -191,6 +191,23 @@ func _load_all_items():
 			"effects": {}
 		}
 
+	if not items.has("연료통"):
+		items["연료통"] = {
+			"id": "연료통",
+			"name": "비상 연료통",
+			"category": ItemCategory.MATERIAL,
+			"type": "fuel",
+			"description": "차량 주유에 사용하는 밀폐형 휘발유 통입니다. 차량 근처나 탑승 중 [R] 키로 즉시 연료를 보충(+40)할 수 있습니다.",
+			"stackable": false,
+			"max_stack": 1,
+			"grid_w": 1,
+			"grid_h": 2,
+			"weight": 2.2,
+			"rarity": 0.25,
+			"value": 650,
+			"effects": {"fuel": 40.0}
+		}
+
 	# 특수 보관 케이스 4종 (외형 2x2 압축 보관함, 내부 6x6~8x8 카테고리 필터 수납)
 	if not items.has("탄약 케이스"):
 		items["탄약 케이스"] = {
@@ -280,7 +297,7 @@ var loot_tables: Dictionary = {
 	"barrel": [
 		{"id": "고철", "chance": 0.5}, {"id": "화약", "chance": 0.25},
 		{"id": "폐전선", "chance": 0.3}, {"id": "생수", "chance": 0.15},
-		{"id": "9mm", "chance": 0.18, "amount": 15}
+		{"id": "9mm", "chance": 0.18, "amount": 15}, {"id": "연료통", "chance": 0.22}
 	],
 	"car": [
 		{"id": "고철", "chance": 0.4}, {"id": "비상용 배터리", "chance": 0.22},
@@ -288,7 +305,8 @@ var loot_tables: Dictionary = {
 		{"id": "지도", "chance": 0.12}, {"id": "9mm", "chance": 0.24, "amount": 18},
 		{"id": ".45ACP", "chance": 0.18, "amount": 15}, {"id": "12게이지_벅샷", "chance": 0.16, "amount": 8},
 		{"id": "M9_리시버", "chance": 0.14}, {"id": "레밍턴_리시버", "chance": 0.08},
-		{"id": "전술_손전등", "chance": 0.10}, {"id": "짧은_총열", "chance": 0.08}
+		{"id": "전술_손전등", "chance": 0.10}, {"id": "짧은_총열", "chance": 0.08},
+		{"id": "연료통", "chance": 0.25}
 	],
 	"fridge": [
 		{"id": "식량통조림", "chance": 0.5}, {"id": "생수", "chance": 0.5},
@@ -425,6 +443,7 @@ var traders: Dictionary = {
 			{"id": "천", "price": 1000, "amount": 5, "min_level": 1},
 			{"id": "폐전선", "price": 1200, "min_level": 1},
 			{"id": "손전등", "price": 2000, "min_level": 1},
+			{"id": "연료통", "price": 1200, "min_level": 1},
 			{"id": "1레벨_가방", "price": 6500, "min_level": 1},
 			{"id": "가방", "price": 8000, "min_level": 1},
 			{"id": "장거리 무전기", "price": 9500, "min_level": 2},
