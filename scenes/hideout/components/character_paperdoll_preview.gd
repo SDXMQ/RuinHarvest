@@ -2,14 +2,21 @@ extends Control
 
 ## 마인크래프트 인벤토리 스타일의 캐릭터 장비 착용 프리뷰 (헬멧/방탄복/배낭/하의)
 var equipment_data: Dictionary = {}
+var appearance_data: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if custom_minimum_size == Vector2.ZERO:
 		custom_minimum_size = Vector2(126, 184)
+	if appearance_data.is_empty():
+		appearance_data = GameManager.get_player_appearance() if GameManager else GameManager.create_default_appearance()
 
 func update_equipment(new_equipment: Dictionary) -> void:
 	equipment_data = new_equipment.duplicate(true)
+	queue_redraw()
+
+func update_appearance(new_app: Dictionary) -> void:
+	appearance_data = GameManager.sanitize_appearance(new_app) if GameManager else new_app.duplicate(true)
 	queue_redraw()
 
 func _get_tier_from_id(item_id: String) -> int:
@@ -86,17 +93,31 @@ func _draw() -> void:
 		draw_rect(Rect2(ox + 1.5 * px - pad_x * 0.6, oy + bp_top + 1.5 * px, 1.0 * px, bp_h - 3.0 * px), bp_dark, true)
 		draw_rect(Rect2(ox + 11.5 * px + pad_x * 0.6, oy + bp_top + 1.5 * px, 1.0 * px, bp_h - 3.0 * px), bp_dark, true)
 
-	# 2. 팔 (기본 티셔츠/군복 팔 + 아머 견장)
-	var arm_shirt := Color(0.24, 0.29, 0.33)
-	var arm_skin := Color(0.84, 0.67, 0.53)
+	var app: Dictionary = appearance_data if not appearance_data.is_empty() else (GameManager.get_player_appearance() if GameManager else GameManager.create_default_appearance())
+	var is_female: bool = (String(app.get("gender", "male")) == "female")
+	var skin_idx: int = clampi(int(app.get("skin_idx", 1)), 0, GameManager.APPEARANCE_SKIN_TONES.size() - 1)
+	var hair_style: int = clampi(int(app.get("hair_style", 0)), 0, GameManager.APPEARANCE_HAIR_STYLES.size() - 1)
+	var hair_col_idx: int = clampi(int(app.get("hair_color", 0)), 0, GameManager.APPEARANCE_HAIR_COLORS.size() - 1)
+	var outfit_idx: int = clampi(int(app.get("outfit_color", 0)), 0, GameManager.APPEARANCE_OUTFIT_COLORS.size() - 1)
+	var skin_col: Color = GameManager.APPEARANCE_SKIN_TONES[skin_idx]
+	var hair_col: Color = GameManager.APPEARANCE_HAIR_COLORS[hair_col_idx]
+	var outfit_col: Color = GameManager.APPEARANCE_OUTFIT_COLORS[outfit_idx]
+
+	# 2. 팔 (기본 복장 색상 팔 + 피부 손)
+	var arm_shirt := outfit_col.darkened(0.08)
+	var arm_skin := skin_col
+	var torso_w_pad: float = 0.4 * px if is_female else 0.0
+	var arm_w: float = 2.4 * px if is_female else 2.8 * px
+	var arm_lx: float = 1.6 * px if is_female else 1.2 * px
+	var arm_rx: float = 10.0 * px
 	# 왼팔 / 오른팔
-	draw_rect(Rect2(ox + 1.2 * px, oy + 6.5 * px, 2.8 * px, 5.8 * px), arm_shirt, true)
-	draw_rect(Rect2(ox + 10.0 * px, oy + 6.5 * px, 2.8 * px, 5.8 * px), arm_shirt, true)
-	draw_rect(Rect2(ox + 1.2 * px, oy + 12.3 * px, 2.8 * px, 2.2 * px), arm_skin, true)
-	draw_rect(Rect2(ox + 10.0 * px, oy + 12.3 * px, 2.8 * px, 2.2 * px), arm_skin, true)
+	draw_rect(Rect2(ox + arm_lx, oy + 6.5 * px, arm_w, 5.8 * px), arm_shirt, true)
+	draw_rect(Rect2(ox + arm_rx, oy + 6.5 * px, arm_w, 5.8 * px), arm_shirt, true)
+	draw_rect(Rect2(ox + arm_lx, oy + 12.3 * px, arm_w, 2.2 * px), arm_skin, true)
+	draw_rect(Rect2(ox + arm_rx, oy + 12.3 * px, arm_w, 2.2 * px), arm_skin, true)
 
 	# 3. 다리 / 하의 & 신발
-	var pants_col := Color(0.20, 0.24, 0.28)
+	var pants_col := outfit_col.darkened(0.25)
 	var boot_col := Color(0.14, 0.14, 0.16)
 	var knee_col := Color(0.16, 0.19, 0.22)
 	if not bottom_eq.is_empty():
@@ -125,10 +146,12 @@ func _draw() -> void:
 	draw_rect(Rect2(ox + 4.0 * px, oy + 22.6 * px, 2.8 * px, 0.6 * px), Color(0.08, 0.08, 0.10), true)
 	draw_rect(Rect2(ox + 7.2 * px, oy + 22.6 * px, 2.8 * px, 0.6 * px), Color(0.08, 0.08, 0.10), true)
 
-	# 4. 몸통 & 방탄복
-	draw_rect(Rect2(ox + 4.0 * px, oy + 6.4 * px, 6.0 * px, 7.8 * px), Color(0.28, 0.34, 0.38), true)
+	# 4. 몸통 & 방탄복 (성별 실루엣 & 기본 복장 색 반영)
+	draw_rect(Rect2(ox + 4.0 * px + torso_w_pad, oy + 6.4 * px, 6.0 * px - torso_w_pad * 2.0, 7.8 * px), outfit_col, true)
+	if is_female and vest_eq.is_empty():
+		draw_rect(Rect2(ox + 4.8 * px, oy + 9.2 * px, 4.4 * px, 1.0 * px), outfit_col.lightened(0.10), true)
 	# 벨트
-	draw_rect(Rect2(ox + 4.0 * px, oy + 13.2 * px, 6.0 * px, 1.0 * px), Color(0.13, 0.13, 0.15), true)
+	draw_rect(Rect2(ox + 4.0 * px + torso_w_pad, oy + 13.2 * px, 6.0 * px - torso_w_pad * 2.0, 1.0 * px), Color(0.13, 0.13, 0.15), true)
 	if not vest_eq.is_empty():
 		var v_tier := _get_tier_from_id(vest_id)
 		var v_main := Color(0.39, 0.36, 0.25)
@@ -158,15 +181,44 @@ func _draw() -> void:
 		draw_rect(Rect2(ox + 4.1 * px, oy + 6.4 * px, 0.8 * px, 5.0 * px), Color(0.14, 0.14, 0.12), true)
 		draw_rect(Rect2(ox + 9.1 * px, oy + 6.4 * px, 0.8 * px, 5.0 * px), Color(0.14, 0.14, 0.12), true)
 
-	# 5. 머리 & 헬멧 / 방독면
+	# 5. 머리 & 커스터마이징 헤어 / 헬멧 / 방독면
 	var head_rect := Rect2(ox + 4.3 * px, oy + 1.0 * px, 5.4 * px, 5.2 * px)
-	draw_rect(head_rect, Color(0.86, 0.69, 0.55), true)
-	# 머리카락 (맨머리 기준)
+	# 장발/단발/포니테일 뒷머리 (헬멧 착용 시에도 아래로 살짝 노출)
+	if hair_style == 1:
+		draw_rect(Rect2(ox + 3.7 * px, oy + 1.4 * px, 6.6 * px, 6.4 * px), hair_col.darkened(0.12), true)
+	elif hair_style == 2:
+		draw_rect(Rect2(ox + 5.7 * px, oy + 4.8 * px, 2.6 * px, 3.5 * px), hair_col.darkened(0.10), true)
+	elif hair_style == 3:
+		draw_rect(Rect2(ox + 3.9 * px, oy + 1.5 * px, 6.2 * px, 4.6 * px), hair_col.darkened(0.12), true)
+
+	draw_rect(head_rect, skin_col, true)
+	# 머리카락 (헬멧 미착용 시 앞머리/윗머리 스타일)
 	if helmet_eq.is_empty():
-		draw_rect(Rect2(ox + 4.3 * px, oy + 0.8 * px, 5.4 * px, 1.5 * px), Color(0.18, 0.14, 0.11), true)
-	# 눈
+		match hair_style:
+			0: # 짧은 머리
+				draw_rect(Rect2(ox + 4.3 * px, oy + 0.7 * px, 5.4 * px, 1.6 * px), hair_col, true)
+				draw_rect(Rect2(ox + 4.1 * px, oy + 1.4 * px, 0.8 * px, 1.5 * px), hair_col, true)
+				draw_rect(Rect2(ox + 9.1 * px, oy + 1.4 * px, 0.8 * px, 1.5 * px), hair_col, true)
+			1: # 장발
+				draw_rect(Rect2(ox + 4.1 * px, oy + 0.6 * px, 5.8 * px, 1.7 * px), hair_col, true)
+				draw_rect(Rect2(ox + 3.8 * px, oy + 1.8 * px, 1.0 * px, 4.8 * px), hair_col, true)
+				draw_rect(Rect2(ox + 9.2 * px, oy + 1.8 * px, 1.0 * px, 4.8 * px), hair_col, true)
+			2: # 포니테일
+				draw_rect(Rect2(ox + 4.3 * px, oy + 0.7 * px, 5.4 * px, 1.5 * px), hair_col, true)
+				draw_rect(Rect2(ox + 5.8 * px, oy + 0.2 * px, 2.4 * px, 0.8 * px), hair_col.lightened(0.15), true)
+			3: # 단발
+				draw_rect(Rect2(ox + 4.2 * px, oy + 0.6 * px, 5.6 * px, 1.7 * px), hair_col, true)
+				draw_rect(Rect2(ox + 3.9 * px, oy + 1.8 * px, 1.0 * px, 3.2 * px), hair_col, true)
+				draw_rect(Rect2(ox + 9.1 * px, oy + 1.8 * px, 1.0 * px, 3.2 * px), hair_col, true)
+			4: # 버즈컷
+				draw_rect(Rect2(ox + 4.4 * px, oy + 0.9 * px, 5.2 * px, 1.0 * px), hair_col.darkened(0.15), true)
+	# 눈 (여성은 속눈썹 악센트 추가)
 	draw_rect(Rect2(ox + 5.2 * px, oy + 3.2 * px, 1.0 * px, 1.0 * px), Color(0.14, 0.18, 0.24), true)
 	draw_rect(Rect2(ox + 7.8 * px, oy + 3.2 * px, 1.0 * px, 1.0 * px), Color(0.14, 0.18, 0.24), true)
+	if is_female:
+		draw_rect(Rect2(ox + 4.9 * px, oy + 3.0 * px, 0.5 * px, 0.6 * px), Color(0.14, 0.14, 0.18), true)
+		draw_rect(Rect2(ox + 8.6 * px, oy + 3.0 * px, 0.5 * px, 0.6 * px), Color(0.14, 0.14, 0.18), true)
+		draw_rect(Rect2(ox + 6.3 * px, oy + 4.9 * px, 1.4 * px, 0.5 * px), Color(0.76, 0.42, 0.42), true)
 
 	if not helmet_eq.is_empty():
 		if "방독면" in helmet_id:

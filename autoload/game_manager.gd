@@ -36,6 +36,79 @@ const MAP_REVEAL_RADIUS: float = 420.0
 var raid_explored_cells: Dictionary = {} # Vector2i -> true
 var raid_map_chunk_cache: Dictionary = {} # Vector2i -> ImageTexture
 
+const APPEARANCE_SKIN_TONES: Array[Color] = [
+	Color(0.95, 0.80, 0.68), # 밝은 톤
+	Color(0.86, 0.69, 0.55), # 보통 톤
+	Color(0.72, 0.54, 0.40), # 황갈색 톤
+	Color(0.48, 0.34, 0.25)  # 짙은 구릿빛
+]
+const APPEARANCE_HAIR_STYLES: Array[String] = [
+	"짧은 머리", "장발", "포니테일", "단발", "버즈컷"
+]
+const APPEARANCE_HAIR_COLORS: Array[Color] = [
+	Color(0.14, 0.12, 0.11), # 흑발
+	Color(0.36, 0.23, 0.14), # 갈색
+	Color(0.76, 0.60, 0.30), # 금발
+	Color(0.58, 0.20, 0.14), # 적갈색
+	Color(0.68, 0.72, 0.78), # 은발
+	Color(0.20, 0.38, 0.52)  # 청남색
+]
+const APPEARANCE_OUTFIT_COLORS: Array[Color] = [
+	Color(0.24, 0.29, 0.33), # 전술 슬레이트
+	Color(0.24, 0.33, 0.22), # 국방 올리브
+	Color(0.42, 0.32, 0.24), # 카키 브라운
+	Color(0.18, 0.20, 0.25), # 다크 차콜
+	Color(0.38, 0.22, 0.24)  # 다크 버건디
+]
+
+static func create_default_appearance() -> Dictionary:
+	return {
+		"gender": "male",
+		"skin_idx": 1,
+		"hair_style": 0,
+		"hair_color": 0,
+		"outfit_color": 0
+	}
+
+static func sanitize_appearance(raw: Variant) -> Dictionary:
+	var def := create_default_appearance()
+	if not (raw is Dictionary):
+		return def
+	var d: Dictionary = raw
+	var gender_s: String = String(d.get("gender", "male"))
+	if gender_s != "female":
+		gender_s = "male"
+	return {
+		"gender": gender_s,
+		"skin_idx": clampi(int(d.get("skin_idx", 1)), 0, APPEARANCE_SKIN_TONES.size() - 1),
+		"hair_style": clampi(int(d.get("hair_style", 0)), 0, APPEARANCE_HAIR_STYLES.size() - 1),
+		"hair_color": clampi(int(d.get("hair_color", 0)), 0, APPEARANCE_HAIR_COLORS.size() - 1),
+		"outfit_color": clampi(int(d.get("outfit_color", 0)), 0, APPEARANCE_OUTFIT_COLORS.size() - 1)
+	}
+
+func get_player_appearance() -> Dictionary:
+	if current_world_data is Dictionary:
+		var p_raw: Variant = current_world_data.get("player", {})
+		if p_raw is Dictionary:
+			var p_dict: Dictionary = p_raw
+			if p_dict.has("appearance"):
+				return sanitize_appearance(p_dict.get("appearance"))
+	return create_default_appearance()
+
+func set_player_appearance(app: Dictionary) -> void:
+	var clean := sanitize_appearance(app)
+	if not (current_world_data is Dictionary):
+		current_world_data = {}
+	if not current_world_data.has("player") or not (current_world_data["player"] is Dictionary):
+		current_world_data["player"] = {}
+	current_world_data["player"]["appearance"] = clean
+	if get_tree():
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p) and p.has_node("Visuals"):
+				var vis = p.get_node("Visuals")
+				if vis.has_method("apply_appearance"):
+					vis.apply_appearance(clean)
+
 func reset_raid_map_fog() -> void:
 	raid_explored_cells.clear()
 	raid_map_chunk_cache.clear()
@@ -226,7 +299,8 @@ func start_new_game(world_settings: Dictionary = {}) -> void:
 				{"id": "생수", "amount": 1, "x": 2, "y": 0}
 			],
 			"equipment": create_starter_equipment(),
-			"equipment_initialized": true
+			"equipment_initialized": true,
+			"appearance": sanitize_appearance(world_settings.get("appearance", {}))
 		},
 		"hideout": {
 			"stash": [],

@@ -15,12 +15,15 @@ extends Control
 @onready var start_btn: Button = $Center/Panel/Buttons/StartBtn
 @onready var cancel_btn: Button = $Center/Panel/Buttons/CancelBtn
 
+const CharacterCustomizerPanelScript = preload("res://scenes/ui/character_customizer_panel.gd")
+var _customizer_panel: Control = null
 var is_updating_preset: bool = false
 
 func _ready() -> void:
 	if UiIconManager:
 		UiIconManager.set_label_icon(title_label, "settings", "", 18, 6)
 		UiIconManager.apply_button_icon(start_btn, "rocket", "", 16)
+	_setup_character_customizer()
 	_setup_options()
 	preset_opt.item_selected.connect(_on_preset_selected)
 	
@@ -125,6 +128,33 @@ func _on_custom_option_changed(_val: Variant) -> void:
 	if not is_updating_preset:
 		preset_opt.selected = 3 # 커스텀으로 변경
 
+func _setup_character_customizer() -> void:
+	var panel := get_node_or_null("Center/Panel") as Control
+	var vbox := get_node_or_null("Center/Panel/VBox") as Control
+	if not panel or not vbox:
+		return
+	panel.custom_minimum_size = Vector2(880, 560)
+	var split_hbox := HBoxContainer.new()
+	split_hbox.name = "BodySplitHBox"
+	split_hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	split_hbox.offset_left = 24.0
+	split_hbox.offset_top = 56.0
+	split_hbox.offset_right = -24.0
+	split_hbox.offset_bottom = -68.0
+	split_hbox.add_theme_constant_override("separation", 18)
+	panel.add_child(split_hbox)
+
+	panel.remove_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_stretch_ratio = 1.1
+	split_hbox.add_child(vbox)
+
+	_customizer_panel = CharacterCustomizerPanelScript.new()
+	_customizer_panel.name = "CharacterCustomizerPanel"
+	_customizer_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_customizer_panel.size_flags_stretch_ratio = 0.95
+	split_hbox.add_child(_customizer_panel)
+
 func _on_start_pressed() -> void:
 	if SoundManager: SoundManager.play("menu_select")
 	
@@ -142,7 +172,8 @@ func _on_start_pressed() -> void:
 		"loot_multiplier": loot_vals[loot_opt.selected],
 		"day_night_cycle_duration": day_vals[day_night_opt.selected],
 		"starting_money": money_vals[money_opt.selected],
-		"permadeath": permadeath_check.button_pressed
+		"permadeath": permadeath_check.button_pressed,
+		"appearance": _customizer_panel.get_appearance() if (_customizer_panel and _customizer_panel.has_method("get_appearance")) else GameManager.create_default_appearance()
 	}
 	
 	if GameManager:

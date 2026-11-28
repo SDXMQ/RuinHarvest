@@ -30,6 +30,8 @@ var _wep_optic: Sprite2D
 var _wep_muzzle_flash: Sprite2D
 var _glow_overlay: Node2D
 var _hud_overlay: Node2D
+var _hair_overlay: Node2D
+var appearance_data: Dictionary = {}
 
 var _laser_active: bool = false
 var _laser_start: Vector2 = Vector2.ZERO
@@ -112,6 +114,13 @@ func _ensure_pixel_layers() -> void:
 	_glow_overlay.draw.connect(_on_glow_overlay_draw)
 	add_child(_glow_overlay)
 
+	_hair_overlay = Node2D.new()
+	_hair_overlay.name = "HairOverlay"
+	_hair_overlay.z_index = 6
+	_hair_overlay.use_parent_material = true
+	_hair_overlay.draw.connect(_on_hair_overlay_draw)
+	add_child(_hair_overlay)
+
 	_hud_overlay = Node2D.new()
 	_hud_overlay.name = "HudOverlay"
 	_hud_overlay.z_index = 12
@@ -123,10 +132,18 @@ func _ready() -> void:
 	_ensure_pixel_layers()
 	if material is ShaderMaterial:
 		material = material.duplicate()
+	if appearance_data.is_empty():
+		appearance_data = GameManager.get_player_appearance() if GameManager else GameManager.create_default_appearance()
 	reset_visual_state()
 	if EventBus.has_signal("player_damaged") and not (player and player.has_method("_on_player_damaged")):
 		EventBus.player_damaged.connect(_on_player_damaged)
 	_sync_pixel_layers()
+
+func apply_appearance(app: Dictionary) -> void:
+	appearance_data = GameManager.sanitize_appearance(app) if GameManager else app.duplicate(true)
+	_sync_pixel_layers()
+	if _hair_overlay:
+		_hair_overlay.queue_redraw()
 
 func reset_visual_state() -> void:
 	if hit_flash_tween and is_instance_valid(hit_flash_tween):
@@ -260,16 +277,31 @@ func _sync_pixel_layers() -> void:
 		else:
 			_backpack_spr.region_rect = _cell_rect(2, 0)
 
-	# 3. 방탄조끼 및 상의 레이어
+	# 3. 방탄조끼 및 상의 레이어 (외형 커스터마이징 성별 비율 & 복장 색 반영)
+	var app: Dictionary = appearance_data if not appearance_data.is_empty() else (GameManager.get_player_appearance() if GameManager else GameManager.create_default_appearance())
+	var is_female: bool = (String(app.get("gender", "male")) == "female")
+	var skin_idx: int = clampi(int(app.get("skin_idx", 1)), 0, GameManager.APPEARANCE_SKIN_TONES.size() - 1)
+	var outfit_idx: int = clampi(int(app.get("outfit_color", 0)), 0, GameManager.APPEARANCE_OUTFIT_COLORS.size() - 1)
+	var base_outfit: Color = GameManager.APPEARANCE_OUTFIT_COLORS[outfit_idx].lightened(0.65)
+	_torso_spr.scale = Vector2(0.92, 0.88) if is_female else Vector2.ONE
+	_arms_spr.scale = Vector2(0.96, 0.90) if is_female else Vector2.ONE
+
 	var vest_id := String(equip_dict.get("vest", {}).get("id", ""))
 	if vest_id.contains("3") or vest_id.contains("6B43") or vest_id.contains("중방탄") or vest_id.contains("중갑"):
 		_torso_spr.region_rect = _cell_rect(3, 1)
+		_torso_spr.modulate = Color.WHITE
 	elif vest_id.contains("2") or vest_id.contains("전술") or vest_id.contains("군용"):
 		_torso_spr.region_rect = _cell_rect(2, 1)
+		_torso_spr.modulate = Color.WHITE
 	elif vest_id != "":
 		_torso_spr.region_rect = _cell_rect(1, 1)
+		_torso_spr.modulate = Color.WHITE
 	else:
 		_torso_spr.region_rect = _cell_rect(0, 1)
+		_torso_spr.modulate = base_outfit
+	_arms_spr.modulate = base_outfit if vest_id == "" else Color.WHITE
+	var skin_tint: Color = GameManager.APPEARANCE_SKIN_TONES[skin_idx].lerp(Color.WHITE, 0.35)
+	_head_spr.modulate = skin_tint if String(equip_dict.get("helmet", {}).get("id", "")) == "" else Color.WHITE
 
 	# 4. 팔 & 모듈형 무기/부착물 레이어
 	for ws in [_wep_stock, _wep_mag, _wep_grip, _wep_barrel, _wep_muzzle, _wep_receiver, _wep_rail, _wep_optic, _wep_muzzle_flash]:
@@ -457,6 +489,38 @@ func _sync_pixel_layers() -> void:
 	_nvg_spr.visible = nvg_on
 	if nvg_on:
 		_nvg_spr.region_rect = _cell_rect(4, 2)
+	if _hair_overlay:
+		_hair_overlay.queue_redraw()
+
+func _on_hair_overlay_draw() -> void:
+	if not _hair_overlay:
+		return
+	var app: Dictionary = appearance_data if not appearance_data.is_empty() else (GameManager.get_player_appearance() if GameManager else GameManager.create_default_appearance())
+	var hair_style: int = clampi(int(app.get("hair_style", 0)), 0, GameManager.APPEARANCE_HAIR_STYLES.size() - 1)
+	var hair_col_idx: int = clampi(int(app.get("hair_color", 0)), 0, GameManager.APPEARANCE_HAIR_COLORS.size() - 1)
+	var h_col: Color = GameManager.APPEARANCE_HAIR_COLORS[hair_col_idx]
+	var equip_dict: Dictionary = {}
+	if player and player.has_node("WeaponHandler"):
+		equip_dict = player.get_node("WeaponHandler").equipment
+	var has_helmet: bool = String(equip_dict.get("helmet", {}).get("id", "")) != ""
+	if has_helmet:
+		if hair_style == 1:
+			_hair_overlay.draw_rect(Rect2(-9.0, -5.0, 4.0, 10.0), h_col, true)
+		elif hair_style == 2:
+			_hair_overlay.draw_rect(Rect2(-11.0, -2.0, 4.5, 4.0), h_col, true)
+		return
+	match hair_style:
+		0: # 짧은 머리 (윗·뒷머리 캡)
+			_hair_overlay.draw_rect(Rect2(-6.5, -5.5, 9.0, 11.0), h_col, true)
+		1: # 장발
+			_hair_overlay.draw_rect(Rect2(-9.5, -6.5, 11.5, 13.0), h_col, true)
+		2: # 포니테일
+			_hair_overlay.draw_rect(Rect2(-6.5, -5.5, 9.0, 11.0), h_col, true)
+			_hair_overlay.draw_rect(Rect2(-11.5, -2.2, 5.5, 4.4), h_col.darkened(0.08), true)
+		3: # 단발
+			_hair_overlay.draw_rect(Rect2(-7.5, -6.2, 10.0, 12.4), h_col, true)
+		4: # 버즈컷
+			_hair_overlay.draw_rect(Rect2(-5.8, -4.8, 7.5, 9.6), h_col.darkened(0.15), true)
 
 func _compute_laser_end(start_pos: Vector2) -> Vector2:
 	var end_pos := start_pos + Vector2(350.0, 0.0)

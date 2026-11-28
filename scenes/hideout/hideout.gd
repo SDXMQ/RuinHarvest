@@ -46,6 +46,7 @@ const SplitDialogScene = preload("res://scenes/ui/split_dialog.tscn")
 var tooltip: PanelContainer
 const ShootingRangeScript = preload("res://scenes/ui/shooting_range_window.gd")
 const CharacterPaperdollPreviewScript = preload("res://scenes/hideout/components/character_paperdoll_preview.gd")
+const CharacterCustomizerPanelScript = preload("res://scenes/ui/character_customizer_panel.gd")
 const HideoutTraderHelper = preload("res://scenes/hideout/components/hideout_trader_helper.gd")
 const HideoutMarketHelper = preload("res://scenes/hideout/components/hideout_market_helper.gd")
 
@@ -461,25 +462,106 @@ func _setup_character_paperdoll_ui() -> void:
 			slot_btn.custom_minimum_size = Vector2(118, 42)
 			slot_btn.clip_text = true
 
+	var doll_col := VBoxContainer.new()
+	doll_col.name = "PaperdollCol"
+	doll_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	doll_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	doll_col.size_flags_stretch_ratio = 0.95
+	doll_col.add_theme_constant_override("separation", 6)
+	top_hbox.add_child(doll_col)
+
 	var doll_panel := PanelContainer.new()
 	doll_panel.name = "PaperdollPanel"
 	doll_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	doll_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	doll_panel.size_flags_stretch_ratio = 0.95
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.07, 0.10, 0.95)
 	sb.set_border_width_all(1)
 	sb.border_color = Color(0.24, 0.34, 0.44, 0.85)
 	sb.set_corner_radius_all(4)
 	doll_panel.add_theme_stylebox_override("panel", sb)
-	top_hbox.add_child(doll_panel)
+	doll_col.add_child(doll_panel)
 
 	character_paperdoll_preview = CharacterPaperdollPreviewScript.new()
 	character_paperdoll_preview.name = "CharacterPaperdollPreview"
 	character_paperdoll_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	character_paperdoll_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	character_paperdoll_preview.custom_minimum_size = Vector2(126, 186)
+	character_paperdoll_preview.custom_minimum_size = Vector2(126, 174)
 	doll_panel.add_child(character_paperdoll_preview)
+
+	var app_btn := Button.new()
+	app_btn.name = "AppearanceEditBtn"
+	app_btn.theme_type_variation = &"SmallButton"
+	if UiIconManager:
+		UiIconManager.set_button(app_btn, "person", "외형 변경", 13)
+	else:
+		app_btn.text = "외형 변경"
+	app_btn.custom_minimum_size = Vector2(0, 26)
+	app_btn.add_theme_font_size_override("font_size", 11)
+	app_btn.pressed.connect(_open_appearance_editor)
+	doll_col.add_child(app_btn)
+
+var _appearance_dialog: Control = null
+
+func _open_appearance_editor() -> void:
+	if is_instance_valid(_appearance_dialog):
+		return
+	var overlay := ColorRect.new()
+	overlay.name = "AppearanceModalOverlay"
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.02, 0.03, 0.05, 0.72)
+	overlay.z_index = 240
+	add_child(overlay)
+	_appearance_dialog = overlay
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(400, 420)
+	center.add_child(frame)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	frame.add_child(vbox)
+
+	var customizer := CharacterCustomizerPanelScript.new()
+	customizer.set_appearance(GameManager.get_player_appearance() if GameManager else GameManager.create_default_appearance())
+	vbox.add_child(customizer)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(btn_row)
+
+	var apply_btn := Button.new()
+	apply_btn.theme_type_variation = &"PrimaryButton"
+	apply_btn.text = "적용하기"
+	apply_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	apply_btn.pressed.connect(func():
+		var chosen: Dictionary = customizer.get_appearance()
+		if GameManager:
+			GameManager.set_player_appearance(chosen)
+		if is_instance_valid(character_paperdoll_preview) and character_paperdoll_preview.has_method("update_appearance"):
+			character_paperdoll_preview.update_appearance(chosen)
+		_sync_save_data()
+		if SoundManager: SoundManager.play("menu_select")
+		if is_instance_valid(_appearance_dialog):
+			_appearance_dialog.queue_free()
+			_appearance_dialog = null
+	)
+	btn_row.add_child(apply_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "취소"
+	cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cancel_btn.pressed.connect(func():
+		if SoundManager: SoundManager.play("menu_move")
+		if is_instance_valid(_appearance_dialog):
+			_appearance_dialog.queue_free()
+			_appearance_dialog = null
+	)
+	btn_row.add_child(cancel_btn)
 
 func _apply_stash_upgrade_size() -> void:
 	if not stash_grid_mgr or not GameManager: return
@@ -1285,6 +1367,8 @@ func _update_equipment_ui() -> void:
 	_render_equip_slot_button(throwable_slot, "throwable", "투척 무기")
 	if is_instance_valid(character_paperdoll_preview):
 		character_paperdoll_preview.update_equipment(equipment_data)
+		if character_paperdoll_preview.has_method("update_appearance") and GameManager:
+			character_paperdoll_preview.update_appearance(GameManager.get_player_appearance())
 
 func _render_equip_slot_button(btn: Button, slot_name: String, default_text: String) -> void:
 	InventoryUIHelper.render_equip_slot_button(btn, slot_name, default_text, equipment_data)
