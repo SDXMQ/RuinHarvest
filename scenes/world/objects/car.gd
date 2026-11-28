@@ -10,21 +10,34 @@ func get_prompt_text() -> String:
 	return "[E] 폐차 트렁크 열기"
 
 var _car_spr: Sprite2D = null
+var _rust_overlay: Node2D = null
+var _rust_spots: Array = []
 
 func _ready() -> void:
-	# 차량의 외형 변형 및 미세 부식 틴트 결정 (위치 기반 결정론적 변형)
+	# 차량의 외형 변형 및 부식 틴트 결정 (위치 기반 결정론적 변형)
+	var h: int = int(abs(round(position.x * 0.13 + position.y * 0.29)))
 	if car_variant < 0:
-		var h: int = int(abs(round(position.x * 0.13 + position.y * 0.29)))
 		car_variant = h % 4
 
 	var tint_pool := [
-		Color(1.0, 0.96, 0.94),
-		Color(0.94, 0.98, 1.02),
-		Color(0.95, 1.0, 0.92),
-		Color(1.0, 0.97, 0.88)
+		Color(0.86, 0.74, 0.68),
+		Color(0.76, 0.80, 0.82),
+		Color(0.78, 0.82, 0.72),
+		Color(0.84, 0.78, 0.64)
 	]
 	body_color = tint_pool[car_variant % tint_pool.size()]
 	rotation = rotation_angle
+
+	# 결정론적 녹/부식 얼룩 패턴 생성
+	_rust_spots.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = h * 97 + car_variant * 131 + 17
+	for _i in range(6):
+		_rust_spots.append({
+			"pos": Vector2(rng.randf_range(-13.0, 13.0), rng.randf_range(-34.0, 34.0)),
+			"size": Vector2(rng.randf_range(4.0, 10.0), rng.randf_range(3.0, 8.0)),
+			"col": Color(0.36, 0.16, 0.09, rng.randf_range(0.45, 0.72)) if rng.randf() > 0.35 else Color(0.54, 0.24, 0.12, rng.randf_range(0.38, 0.62))
+		})
 
 	var visuals := get_node_or_null("Visuals")
 	if visuals == null:
@@ -32,6 +45,7 @@ func _ready() -> void:
 		visuals.name = "Visuals"
 		add_child(visuals)
 	_setup_car_sprite(visuals)
+	_setup_rust_overlay(visuals)
 	visuals.draw.connect(_on_visuals_draw)
 	visuals.queue_redraw()
 
@@ -52,6 +66,23 @@ func _setup_car_sprite(visuals: Node2D) -> void:
 			_car_spr.texture = props_tex
 		_car_spr.material = PixelAssetManager.create_pixel_entity_material(0.24)
 	visuals.add_child(_car_spr)
+
+func _setup_rust_overlay(visuals: Node2D) -> void:
+	if _rust_overlay:
+		return
+	_rust_overlay = Node2D.new()
+	_rust_overlay.name = "RustOverlay"
+	_rust_overlay.z_index = 1
+	_rust_overlay.draw.connect(func():
+		for sp in _rust_spots:
+			var p: Vector2 = sp["pos"]
+			var sz: Vector2 = sp["size"]
+			var col: Color = sp["col"]
+			_rust_overlay.draw_rect(Rect2(p - sz * 0.5, sz), col, true)
+			_rust_overlay.draw_rect(Rect2(p - sz * 0.25, sz * 0.5), Color(0.62, 0.30, 0.14, col.a * 0.75), true)
+	)
+	visuals.add_child(_rust_overlay)
+	_rust_overlay.queue_redraw()
 
 func _on_visuals_draw() -> void:
 	var visuals = get_node("Visuals")

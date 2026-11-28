@@ -1847,53 +1847,72 @@ def bake_enemies():
 def bake_world_props():
     c = Canvas(256, 192)
 
-    # 4 Abandoned Cars (each 48x96 at y=0..96, x = 0, 48, 96, 144)
+    # 4 Abandoned Cars (each 48x96 at y=0..96, x = 0, 48, 96, 144) — heavily rusted & weathered wrecks
     car_schemes = [
-        (PAL["RUST_MID"], PAL["RUST_LIGHT"], PAL["RUST_DARK"]),
-        (PAL["WATER_LIGHT"], PAL["CYAN_GLASS"], PAL["WATER_DEEP"]),
-        (PAL["OLIVE_MID"], PAL["OLIVE_LIGHT"], PAL["OLIVE_DARK"]),
-        (PAL["ROAD_YELLOW_DIM"], PAL["ROAD_YELLOW"], PAL["DIRT_DARK"]),
+        (lerp_rgba(PAL["RUST_MID"], PAL["SLATE_DARK"], 0.25), lerp_rgba(PAL["RUST_LIGHT"], PAL["DIRT_MID"], 0.30), PAL["RUST_DARK"]),
+        (lerp_rgba(PAL["WATER_MID"], PAL["SLATE_MID"], 0.42), lerp_rgba(PAL["WATER_LIGHT"], PAL["SLATE_LIGHT"], 0.35), PAL["WATER_DEEP"]),
+        (lerp_rgba(PAL["OLIVE_DARK"], PAL["DIRT_MID"], 0.35), lerp_rgba(PAL["OLIVE_MID"], PAL["SLATE_MID"], 0.30), PAL["OLIVE_DARK"]),
+        (lerp_rgba(PAL["ROAD_YELLOW_DIM"], PAL["DIRT_MID"], 0.45), lerp_rgba(PAL["ROAD_YELLOW_DIM"], PAL["RUST_MID"], 0.25), PAL["DIRT_DARK"]),
     ]
     for ci, (base, hi, dark) in enumerate(car_schemes):
         ox, oy = ci * 48, 0
-        # 4 Tires sticking slightly out of wheel wells
+        # 4 Flat/worn tires sticking slightly out of wheel wells (missing/deflated rear left on some)
         for ty in [16, 70]:
-            c.fill_rect(ox + 3, oy + ty, 5, 11, PAL["CHARCOAL"], 0.50)
-            c.fill_rect(ox + 40, oy + ty, 5, 11, PAL["CHARCOAL"], 0.50)
-        # Main Chassis (6..41 x 6..89)
-        c.fill_rect(ox + 6, oy + 6, 36, 84, base, 0.72)
-        c.fill_rect(ox + 9, oy + 8, 30, 80, hi if ci != 0 else base, 0.78)
-        # Hood & Trunk panel grooves + organic weathered rust patches
-        c.fill_rect(ox + 15, oy + 10, 18, 12, lerp_rgba(base, hi, 0.45), 0.80)
+            c.fill_rect(ox + 3, oy + ty, 5, 11, PAL["CHARCOAL"], 0.48)
+            c.fill_rect(ox + 40, oy + ty, 5, 11, PAL["CHARCOAL"], 0.48)
+        # Main Rusted Chassis (6..41 x 6..89)
+        c.fill_rect(ox + 6, oy + 6, 36, 84, dark, 0.70)
+        c.fill_rect(ox + 8, oy + 8, 32, 80, base, 0.75)
+        # Exposed scraped bare-metal & rust pitting along chassis perimeter
+        for py_s in range(10, 86, 5):
+            r_edge = cell_hash(py_s, ci, 3110)
+            if r_edge > 0.35:
+                c.fill_rect(ox + 7, oy + py_s, 3, 3, PAL["RUST_DARK"] if r_edge > 0.65 else PAL["SLATE_DARK"], 0.72)
+            if cell_hash(py_s + 7, ci, 3111) > 0.38:
+                c.fill_rect(ox + 38, oy + py_s, 3, 3, PAL["RUST_MID"] if r_edge > 0.60 else PAL["SLATE_MID"], 0.72)
+        # Hood & Trunk panel grooves
+        c.fill_rect(ox + 15, oy + 10, 18, 12, lerp_rgba(base, PAL["RUST_MID"], 0.35), 0.78)
         c.fill_rect(ox + 16, oy + 11, 2, 10, dark, 0.72)
         c.fill_rect(ox + 30, oy + 11, 2, 10, dark, 0.72)
+        # Heavy multi-layered corrosion / rust blotches across hood, roof, and trunk
         rust_patches = [
-            (13 + (ci * 3) % 6, 13, 2.6),
-            (29 - (ci * 2) % 5, 18, 2.2),
-            (16 + (ci * 4) % 8, 77, 2.4),
+            (11 + (ci * 3) % 7, 13, 4.2),
+            (29 - (ci * 2) % 6, 17, 3.8),
+            (22 + (ci * 5) % 8, 46, 4.5),
+            (15 + (ci * 3) % 6, 58, 3.4),
+            (17 + (ci * 4) % 9, 77, 4.0),
+            (31 - (ci * 3) % 7, 80, 3.2),
         ]
-        for rx, ry, rr in rust_patches:
-            c.draw_circle(ox + rx, oy + ry, rr, PAL["RUST_DARK"], 0.74)
-            c.draw_circle(ox + rx - 1, oy + ry, rr * 0.55, PAL["RUST_MID"], 0.76)
+        for r_idx, (rx, ry, rr) in enumerate(rust_patches):
+            c.draw_circle(ox + rx, oy + ry, rr, PAL["RUST_DARK"], 0.73)
+            c.draw_circle(ox + rx - 1, oy + ry, rr * 0.68, PAL["RUST_MID"], 0.76)
+            if r_idx % 2 == 0:
+                c.draw_circle(ox + rx, oy + ry + 1, rr * 0.38, PAL["RUST_LIGHT"], 0.78)
         c.fill_rect(ox + 9, oy + 26, 30, 2, dark, 0.65)
-        # Shattered Windshield (y=28..37)
-        c.fill_rect(ox + 9, oy + 28, 30, 9, PAL["WATER_DEEP"], 0.62)
-        for k in range(8):
-            c.set_px(ox + 12 + k, oy + 29 + k, PAL["CYAN_GLOW"], 0.68)
-            c.set_px(ox + 32 - k, oy + 30 + (k // 2), PAL["WHITE_MUTED"], 0.68)
-        # Roof (y=37..68)
-        c.fill_rect(ox + 10, oy + 37, 28, 30, lerp_rgba(base, PAL["WHITE_MUTED"], 0.16), 0.90)
-        c.fill_rect(ox + 12, oy + 39, 24, 26, hi, 0.94)
-        # Rear window (y=67..74)
-        c.fill_rect(ox + 10, oy + 67, 28, 7, PAL["WATER_DEEP"], 0.62)
-        # Broken headlights & taillights
-        c.fill_rect(ox + 8, oy + 6, 7, 3, PAL["SLATE_LIGHT"], 0.82)
-        c.fill_rect(ox + 33, oy + 6, 7, 3, PAL["SLATE_LIGHT"], 0.82)
-        c.fill_rect(ox + 8, oy + 87, 7, 3, PAL["BLOOD_MID"], 0.82)
-        c.fill_rect(ox + 33, oy + 87, 7, 3, PAL["BLOOD_MID"], 0.82)
-        # Side mirrors
-        c.fill_rect(ox + 3, oy + 29, 3, 5, dark, 0.78)
-        c.fill_rect(ox + 42, oy + 29, 3, 5, dark, 0.78)
+        # Shattered / missing dark Windshield (y=28..37)
+        c.fill_rect(ox + 9, oy + 28, 30, 9, PAL["SHADOW_DARK"], 0.56)
+        c.fill_rect(ox + 10, oy + 29, 10, 7, PAL["WATER_DEEP"], 0.60)
+        for k in range(7):
+            c.set_px(ox + 11 + k, oy + 29 + k, PAL["CYAN_GLASS"], 0.65)
+            c.set_px(ox + 34 - k, oy + 30 + (k // 2), PAL["SLATE_LIGHT"], 0.65)
+        # Roof (y=37..68) with peeled paint patches & grime
+        c.fill_rect(ox + 10, oy + 37, 28, 30, dark, 0.88)
+        c.fill_rect(ox + 12, oy + 39, 24, 26, lerp_rgba(hi, PAL["SLATE_MID"], 0.28), 0.92)
+        c.fill_rect(ox + 14 + ci * 2, oy + 42, 7, 5, PAL["RUST_MID"], 0.90)
+        c.fill_rect(ox + 26 - ci, oy + 53, 6, 6, PAL["RUST_DARK"], 0.89)
+        # Cracked Rear window (y=67..74)
+        c.fill_rect(ox + 10, oy + 67, 28, 7, PAL["SHADOW_DARK"], 0.58)
+        c.fill_rect(ox + 22, oy + 68, 12, 5, PAL["WATER_DEEP"], 0.60)
+        # Shattered/missing headlights & dull broken taillights
+        c.fill_rect(ox + 8, oy + 6, 7, 3, PAL["CHARCOAL"] if ci % 2 == 0 else PAL["SLATE_DARK"], 0.78)
+        c.fill_rect(ox + 33, oy + 6, 7, 3, PAL["SLATE_DARK"] if ci % 2 == 0 else PAL["CHARCOAL"], 0.78)
+        c.fill_rect(ox + 8, oy + 87, 7, 3, PAL["BLOOD_DARK"], 0.78)
+        c.fill_rect(ox + 33, oy + 87, 7, 3, PAL["CHARCOAL"], 0.78)
+        # Broken side mirrors (one missing per variant)
+        if ci % 2 == 0:
+            c.fill_rect(ox + 3, oy + 29, 3, 5, PAL["RUST_DARK"], 0.78)
+        else:
+            c.fill_rect(ox + 42, oy + 29, 3, 5, PAL["RUST_DARK"], 0.78)
         c.add_outline_cell(ox, oy, 48, 96)
 
     # 5th Slot (192..240, 0..96): Armored Extraction SUV
