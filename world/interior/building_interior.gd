@@ -77,6 +77,11 @@ const BUILDING_LAYOUTS = {
 		"title": "지하 하수구 구역",
 		"furnitures": ["밀수품 상자", "하수구 공구함", "무기함", "하수구 공구함", "금고", "밀수품 상자"],
 		"zombie_count": [2, 3]
+	},
+	"shelter_defense": {
+		"title": "은신처 외곽 방어선 (기지 방어전)",
+		"furnitures": ["무기함", "약품장", "선반"],
+		"zombie_count": [0, 0]
 	}
 }
 
@@ -161,11 +166,83 @@ static func _generate_sewer_interior(rng: RandomNumberGenerator) -> Dictionary:
 		"enemies": enemies
 	}
 
-static func generate_interior(b_type: String, seed_val: int) -> Dictionary:
+static func _generate_shelter_defense_interior(rng: RandomNumberGenerator, extra_cfg: Dictionary = {}) -> Dictionary:
+	var width: int = 26
+	var height: int = 20
+	# 0: 벽, 1: 콘크리트 바닥, 4: 탐조등 제어 스위치
+	var tiles: Array = []
+	tiles.resize(width * height)
+	for i in range(width * height):
+		tiles[i] = 1
+	for x in range(width):
+		tiles[x] = 0
+		tiles[(height - 1) * width + x] = 0
+	for y in range(height):
+		tiles[y * width] = 0
+		tiles[y * width + (width - 1)] = 0
+
+	# 4방향 돌파 진입로 개방 (북/남/서/동)
+	for x in [12, 13]:
+		tiles[x] = 1
+		tiles[(height - 1) * width + x] = 1
+	for y in [9, 10]:
+		tiles[y * width] = 1
+		tiles[y * width + (width - 1)] = 1
+
+	# 중앙 쉘터 방호 엄폐 격벽 (4모서리 L형 엄폐)
+	for wall_pt in [
+		Vector2i(9, 7), Vector2i(10, 7), Vector2i(9, 8),
+		Vector2i(16, 7), Vector2i(17, 7), Vector2i(17, 8),
+		Vector2i(9, 12), Vector2i(9, 13), Vector2i(10, 13),
+		Vector2i(17, 12), Vector2i(16, 13), Vector2i(17, 13)
+	]:
+		tiles[wall_pt.y * width + wall_pt.x] = 0
+
+	var switch_pos := Vector2i(15, 11)
+	tiles[switch_pos.y * width + switch_pos.x] = 4
+
+	var furnitures: Array = [
+		{"type": "무기함", "pos": Vector2i(11, 8), "loot": _roll_furniture_loot("무기함", rng)},
+		{"type": "약품장", "pos": Vector2i(15, 8), "loot": _roll_furniture_loot("약품장", rng)},
+		{"type": "선반", "pos": Vector2i(11, 12), "loot": _roll_furniture_loot("선반", rng)}
+	]
+
+	var trap_candidates: Array[Vector2i] = [
+		Vector2i(12, 3), Vector2i(13, 16),
+		Vector2i(4, 9), Vector2i(21, 10),
+		Vector2i(13, 5), Vector2i(12, 14)
+	]
+	var trap_lv: int = int(extra_cfg.get("trap_level", 0))
+	var trap_count: int = clampi(int(extra_cfg.get("trap_count", trap_lv * 2)), 0, trap_candidates.size())
+	var trap_zones: Array[Vector2i] = []
+	for ti in range(trap_count):
+		trap_zones.append(trap_candidates[ti])
+
+	return {
+		"title": BUILDING_LAYOUTS["shelter_defense"]["title"],
+		"is_shelter_defense": true,
+		"width": width,
+		"height": height,
+		"tiles": tiles,
+		"exit_pos": Vector2i(13, 12),
+		"core_pos": Vector2i(13, 10),
+		"switch_pos": switch_pos,
+		"breach_spawns": [
+			Vector2i(12, 1), Vector2i(13, height - 2),
+			Vector2i(1, 9), Vector2i(width - 2, 10)
+		],
+		"trap_zones": trap_zones,
+		"furnitures": furnitures,
+		"enemies": []
+	}
+
+static func generate_interior(b_type: String, seed_val: int, extra_cfg: Dictionary = {}) -> Dictionary:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_val
 	if b_type == "sewer":
 		return _generate_sewer_interior(rng)
+	if b_type == "shelter_defense":
+		return _generate_shelter_defense_interior(rng, extra_cfg)
 	var layout = BUILDING_LAYOUTS.get(b_type, BUILDING_LAYOUTS["house"])
 	
 	var width = 24

@@ -61,6 +61,26 @@ var particle_system: Node2D
 var _flicker_lights: Array = []
 var _lights_enabled: bool = true
 
+# 기지 방어전 상태
+var _is_shelter_defense: bool = false
+var _defense_wave: int = 0
+var _defense_max_waves: int = 3
+var _defense_integrity: float = 100.0
+var _defense_max_integrity: float = 100.0
+var _defense_kills: int = 0
+var _defense_wave_cooldown: float = 0.0
+var _defense_ended: bool = false
+var _defense_hud_panel: PanelContainer = null
+var _defense_hud_label: Label = null
+var _defense_overlay: Node2D = null
+var _trap_zones: Array[Vector2] = []
+var _trap_damage: float = 0.0
+var _trap_cooldowns: Array[float] = []
+var _breach_spawns: Array[Vector2] = []
+var _core_world_pos: Vector2 = Vector2.ZERO
+var _perimeter_slow_mult: float = 1.0
+var _core_dmg_accum: float = 0.0
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if entities_layer:
@@ -114,6 +134,7 @@ func _ready() -> void:
 		"hospital": {"icon": "hospital", "text": "폐병원 내부"},
 		"military": {"icon": "military", "text": "군사시설 내부"},
 		"sewer": {"icon": "skull", "text": "지하 하수구 구역"},
+		"shelter_defense": {"icon": "shield", "text": "은신처 방어전 - 쉘터 외곽 방어선"},
 	}
 	if building_title_label:
 		var t_cfg: Dictionary = type_info.get(b_type, {"icon": "building", "text": "버려진 건물 내부"})
@@ -123,12 +144,21 @@ func _ready() -> void:
 			building_title_label.text = String(t_cfg["text"])
 		
 	var gen_script = load("res://world/interior/building_interior.gd")
-	building_data = gen_script.generate_interior(b_type, b_seed)
+	var def_extra: Dictionary = {}
+	if b_type == "shelter_defense" and GameManager:
+		var t_stats: Dictionary = HideoutProgression.get_trap_stats(GameManager.current_world_data)
+		def_extra = {
+			"trap_level": int(t_stats.get("level", 0)),
+			"trap_count": int(t_stats.get("trap_count", 0))
+		}
+	building_data = gen_script.generate_interior(b_type, b_seed, def_extra)
 	exit_tile_pos = building_data.get("exit_pos", building_data.get("exit", Vector2i(7, 10)))
 	
 	_render_interior(b_type)
 	_spawn_emergency_lights(b_type)
 	_spawn_entities()
+	if b_type == "shelter_defense":
+		_setup_shelter_defense_mode()
 	
 	# 동적 조준원(Dynamic Crosshair) 및 피격 방향 아크(Hit Arc) 오버레이
 	crosshair_overlay = Control.new()
@@ -308,7 +338,7 @@ func _render_interior(b_type: String = "house") -> void:
 	var floor_tile := TileManager.TILE_FLOOR_WOOD
 	if b_type in ["hospital", "store", "shop"]:
 		floor_tile = TileManager.TILE_FLOOR_TILE
-	elif b_type in ["military", "sewer"]:
+	elif b_type in ["military", "sewer", "shelter_defense"]:
 		floor_tile = TileManager.TILE_CONCRETE
 
 	var wall_grid := []
@@ -421,6 +451,13 @@ func _spawn_emergency_lights(b_type: String = "house") -> void:
 		mod.name = "SewerDarkness"
 		mod.color = Color(0.28, 0.34, 0.36)
 		add_child(mod)
+	elif b_type == "shelter_defense":
+		var pl_stats: Dictionary = HideoutProgression.get_perimeter_lights_stats(GameManager.current_world_data) if GameManager else {"light_energy": 1.15}
+		room_col = Color(0.95, 0.88, 0.68)
+		var d_mod := CanvasModulate.new()
+		d_mod.name = "DefenseDarkness"
+		d_mod.color = Color(0.45, 0.48, 0.54)
+		add_child(d_mod)
 
 	var light_specs := [
 		{
@@ -564,26 +601,33 @@ func _process(delta: float) -> void:
 			badge_bleed, badge_fracture, badge_biohazard
 		)
 
-	var is_unlimited_time: bool = raid_time_remaining >= 90000.0 * 60.0 or (GameManager and GameManager.raid_duration_minutes >= 90000.0)
-	if is_unlimited_time:
+	if _is_shelter_defense and not _defense_ended and not get_tree().paused:
+		_update_shelter_defense(delta)
+
+	if _is_shelter_defense:
 		if raid_timer_label:
-			raid_timer_label.text = "탈출 시간: 무제한"
-	elif not get_tree().paused and raid_time_remaining > 0:
-		raid_time_remaining -= delta
-		var minutes = int(raid_time_remaining / 60.0)
-		var seconds = int(raid_time_remaining) % 60
-		if raid_timer_label:
-			raid_timer_label.text = "탈출 시간: %02d:%02d" % [minutes, seconds]
-			if raid_time_remaining < 60:
-				raid_timer_label.add_theme_color_override("font_color", Color.RED)
-		if raid_time_remaining <= 0:
-			EventBus.event_logged.emit("탈출 시간 초과. 작전 실패.")
-			if GameManager:
-				if player and not player.equipment.is_empty():
-					if not GameManager.current_world_data.has("player"):
-						GameManager.current_world_data["player"] = {}
-					GameManager.current_world_data["player"]["equipment"] = player.equipment.duplicate(true)
-				GameManager.end_raid("mia", get_backpack_items())
+			raid_timer_label.text = "기지 방어전: WAVE %d / %d" % [_defense_wave, _defense_max_waves]
+	else:
+		var is_unlimited_time: bool = raid_time_remaining >= 90000.0 * 60.0 or (GameManager and GameManager.raid_duration_minutes >= 90000.0)
+		if is_unlimited_time:
+			if raid_timer_label:
+				raid_timer_label.text = "탈출 시간: 무제한"
+		elif not get_tree().paused and raid_time_remaining > 0:
+			raid_time_remaining -= delta
+			var minutes = int(raid_time_remaining / 60.0)
+			var seconds = int(raid_time_remaining) % 60
+			if raid_timer_label:
+				raid_timer_label.text = "탈출 시간: %02d:%02d" % [minutes, seconds]
+				if raid_time_remaining < 60:
+					raid_timer_label.add_theme_color_override("font_color", Color.RED)
+			if raid_time_remaining <= 0:
+				EventBus.event_logged.emit("탈출 시간 초과. 작전 실패.")
+				if GameManager:
+					if player and not player.equipment.is_empty():
+						if not GameManager.current_world_data.has("player"):
+							GameManager.current_world_data["player"] = {}
+						GameManager.current_world_data["player"]["equipment"] = player.equipment.duplicate(true)
+					GameManager.end_raid("mia", get_backpack_items())
 
 func _on_crosshair_draw() -> void:
 	if not crosshair_overlay or not player or get_tree().paused or _has_open_modal_window():
@@ -806,6 +850,9 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 	if current_inventory_window != null: return
 	
 	if tile_pos == exit_tile_pos or (TileManager.is_door_open(type) and tile_pos.y >= building_data["height"] - 1):
+		if _is_shelter_defense and not _defense_ended:
+			_on_event_logged("[icon:warn] 기지 방어전 진행 중에는 방어선을 이탈할 수 없습니다!")
+			return
 		_exit_interior()
 		return
 		
@@ -880,7 +927,196 @@ func get_backpack_items() -> Array:
 	return RaidSceneHelper.get_backpack_items(player)
 
 func _on_exit_pressed() -> void:
+	if _is_shelter_defense:
+		get_tree().paused = false
+		if GameManager:
+			GameManager.is_paused = false
+			GameManager.end_shelter_defense(false, maxf(15.0, _defense_integrity * 0.6), _defense_kills)
+		return
 	RaidSceneHelper.execute_pause_exit(self, player)
+
+func _setup_shelter_defense_mode() -> void:
+	_is_shelter_defense = true
+	_defense_ended = false
+	_defense_wave = 0
+	_defense_kills = 0
+	_defense_wave_cooldown = 1.5
+	var w_data: Dictionary = GameManager.current_world_data if GameManager else {}
+	var sd: Dictionary = HideoutProgression.ensure_shelter_defense_state(w_data)
+	_defense_max_integrity = float(sd.get("max_integrity", 100.0))
+	_defense_integrity = clampf(float(sd.get("integrity", _defense_max_integrity)), 20.0, _defense_max_integrity)
+	var t_stats: Dictionary = HideoutProgression.get_trap_stats(w_data)
+	_trap_damage = float(t_stats.get("trap_damage", 0.0))
+	var pl_stats: Dictionary = HideoutProgression.get_perimeter_lights_stats(w_data)
+	_perimeter_slow_mult = float(pl_stats.get("slow_mult", 1.0))
+
+	var core_tile: Vector2i = building_data.get("core_pos", Vector2i(13, 10))
+	_core_world_pos = Vector2(core_tile.x * 32.0 + 16.0, core_tile.y * 32.0 + 16.0)
+	_breach_spawns.clear()
+	for bt in building_data.get("breach_spawns", []):
+		if bt is Vector2i:
+			_breach_spawns.append(Vector2((bt as Vector2i).x * 32.0 + 16.0, (bt as Vector2i).y * 32.0 + 16.0))
+	_trap_zones.clear()
+	_trap_cooldowns.clear()
+	for tt in building_data.get("trap_zones", []):
+		if tt is Vector2i:
+			_trap_zones.append(Vector2((tt as Vector2i).x * 32.0 + 16.0, (tt as Vector2i).y * 32.0 + 16.0))
+			_trap_cooldowns.append(0.0)
+
+	if player:
+		player.custom_death_handler = func():
+			if GameManager:
+				GameManager.end_shelter_defense(false, maxf(15.0, _defense_integrity * 0.5), _defense_kills)
+
+	if EventBus.has_signal("enemy_killed"):
+		EventBus.enemy_killed.connect(func(_etype, _faction, _epos):
+			_defense_kills += 1
+		)
+
+	_defense_overlay = Node2D.new()
+	_defense_overlay.name = "DefenseOverlay"
+	_defense_overlay.z_index = 2
+	_defense_overlay.draw.connect(_on_defense_overlay_draw)
+	add_child(_defense_overlay)
+
+	var hud := get_node_or_null("UI/HUD") as Control
+	if hud:
+		_defense_hud_panel = PanelContainer.new()
+		_defense_hud_panel.name = "ShelterDefenseHUD"
+		_defense_hud_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_defense_hud_panel.offset_left = -240.0
+		_defense_hud_panel.offset_top = 48.0
+		_defense_hud_panel.offset_right = 240.0
+		_defense_hud_panel.offset_bottom = 86.0
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.10, 0.12, 0.16, 0.90)
+		sb.border_color = Color(0.95, 0.55, 0.28, 0.90)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(6)
+		_defense_hud_panel.add_theme_stylebox_override("panel", sb)
+		_defense_hud_label = Label.new()
+		_defense_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_defense_hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_defense_hud_label.add_theme_font_size_override("font_size", 13)
+		_defense_hud_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
+		_defense_hud_panel.add_child(_defense_hud_label)
+		hud.add_child(_defense_hud_panel)
+
+	if SoundManager:
+		SoundManager.play("repair_hammer")
+	_on_event_logged("[icon:warn] 쉘터 기지 방어전이 시작됩니다! 3개 웨이브 동안 중앙 쉘터 코어를 사수하십시오.")
+
+func _on_defense_overlay_draw() -> void:
+	if not _defense_overlay or not _is_shelter_defense:
+		return
+	_defense_overlay.draw_circle(_core_world_pos, 22.0, Color(0.22, 0.65, 0.95, 0.26))
+	_defense_overlay.draw_arc(_core_world_pos, 26.0, 0.0, TAU, 32, Color(0.35, 0.85, 1.0, 0.85), 2.0)
+	for ti in range(_trap_zones.size()):
+		var tpos: Vector2 = _trap_zones[ti]
+		var cd: float = _trap_cooldowns[ti] if ti < _trap_cooldowns.size() else 0.0
+		var col: Color = Color(0.95, 0.55, 0.20, 0.82) if cd <= 0.0 else Color(0.45, 0.45, 0.45, 0.45)
+		_defense_overlay.draw_rect(Rect2(tpos - Vector2(9, 9), Vector2(18, 18)), col, false, 2.0)
+		_defense_overlay.draw_line(tpos + Vector2(-6, -6), tpos + Vector2(6, 6), col, 1.5)
+		_defense_overlay.draw_line(tpos + Vector2(6, -6), tpos + Vector2(-6, 6), col, 1.5)
+
+func _spawn_defense_wave(wave_num: int) -> void:
+	if _breach_spawns.is_empty() or not entities_layer:
+		return
+	var day: int = maxi(1, int(GameManager.current_world_data.get("current_day", 1))) if GameManager else 1
+	var count: int = (3 + wave_num) + mini(3, int(floor(float(day) / 6.0)))
+	var type_pool: Array[int] = [0, 1]
+	if wave_num == 2:
+		type_pool = [0, 1, 3]
+	elif wave_num >= 3:
+		type_pool = [0, 1, 2, 3, 4]
+	for i in range(count):
+		var sp_pos: Vector2 = _breach_spawns[i % _breach_spawns.size()] + Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+		var en := EnemyScene.instantiate()
+		en.position = sp_pos
+		en.enemy_type = type_pool[i % type_pool.size()]
+		entities_layer.add_child(en)
+		if en.get("speed") != null:
+			en.speed = float(en.speed) * _perimeter_slow_mult
+		if en.get("detection_radius") != null:
+			en.detection_radius = maxf(float(en.detection_radius), 920.0)
+		if en.has_method("alert_to_position"):
+			en.alert_to_position(_core_world_pos, "gunshot")
+	if SoundManager:
+		SoundManager.play("explosion_distant")
+	_on_event_logged("[icon:warn] [웨이브 %d / %d] 적 %d기가 쉘터 외곽으로 침입합니다!" % [wave_num, _defense_max_waves, count])
+
+func _update_shelter_defense(delta: float) -> void:
+	for ti in range(_trap_cooldowns.size()):
+		if _trap_cooldowns[ti] > 0.0:
+			_trap_cooldowns[ti] = maxf(0.0, _trap_cooldowns[ti] - delta)
+
+	var alive_enemies: Array[Node2D] = []
+	var core_breachers: int = 0
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(n) and n is Node2D:
+			if n.get("hp") == null or float(n.get("hp")) > 0.0:
+				var en_node := n as Node2D
+				alive_enemies.append(en_node)
+				if en_node.global_position.distance_to(_core_world_pos) <= 56.0:
+					core_breachers += 1
+				if _trap_damage > 0.0:
+					for ti in range(_trap_zones.size()):
+						if _trap_cooldowns[ti] <= 0.0 and en_node.global_position.distance_to(_trap_zones[ti]) <= 26.0:
+							_trap_cooldowns[ti] = 2.5
+							if en_node.has_method("take_damage"):
+								en_node.take_damage(_trap_damage, Vector2.ZERO)
+							if particle_system:
+								particle_system.emit("spark", _trap_zones[ti].x, _trap_zones[ti].y, 6)
+							if SoundManager:
+								SoundManager.play("hit_melee")
+
+	if core_breachers > 0:
+		_defense_integrity = maxf(0.0, _defense_integrity - float(core_breachers) * 6.0 * delta)
+		_core_dmg_accum += delta
+		if _core_dmg_accum >= 2.0:
+			_core_dmg_accum = 0.0
+			_on_event_logged("[icon:warn] 쉘터 중앙 코어가 공격받고 있습니다! (내구 %d%%)" % int(round(_defense_integrity / maxf(1.0, _defense_max_integrity) * 100.0)))
+	else:
+		_core_dmg_accum = 0.0
+
+	if _defense_integrity <= 0.0:
+		_finish_shelter_defense(false)
+		return
+
+	if alive_enemies.is_empty():
+		if _defense_wave >= _defense_max_waves:
+			_finish_shelter_defense(true)
+			return
+		_defense_wave_cooldown -= delta
+		if _defense_wave_cooldown <= 0.0:
+			_defense_wave += 1
+			_defense_wave_cooldown = 2.4
+			_spawn_defense_wave(_defense_wave)
+
+	if _defense_hud_label:
+		_defense_hud_label.text = "WAVE %d / %d  |  쉘터 내구도: %d / %d  |  남은 적: %d  |  처치: %d" % [
+			_defense_wave, _defense_max_waves,
+			int(round(_defense_integrity)), int(round(_defense_max_integrity)),
+			alive_enemies.size(), _defense_kills
+		]
+	if _defense_overlay:
+		_defense_overlay.queue_redraw()
+
+func _finish_shelter_defense(victory: bool) -> void:
+	if _defense_ended:
+		return
+	_defense_ended = true
+	if victory:
+		_on_event_logged("[icon:trophy] 모든 습격 웨이브를 격퇴했습니다! 잠시 후 은신처로 복귀합니다.")
+		if SoundManager:
+			SoundManager.play("pickup")
+	else:
+		_on_event_logged("[icon:warn] 쉘터 외곽 방어선이 붕괴되었습니다. 은신처로 후퇴합니다.")
+	var timer := get_tree().create_timer(1.5, true, false, true)
+	timer.timeout.connect(func():
+		if GameManager:
+			GameManager.end_shelter_defense(victory, _defense_integrity, _defense_kills)
+	)
 
 static func _wall_strength_interior(tiles: Array, w: int, h: int, is_2d: bool, x: int, y: int) -> int:
 	if x < 0 or x >= w or y < 0 or y >= h:

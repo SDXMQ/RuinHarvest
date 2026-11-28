@@ -488,5 +488,45 @@ func end_raid(result: String, looted_items: Array = []) -> void:
 			if current_save_slot != "":
 				SaveManager.save_game(current_world_data, current_save_slot)
 	
+	if HideoutProgression.is_shelter_raid_due(current_world_data):
+		last_raid_result["shelter_raid_due"] = true
 	EventBus.raid_ended.emit(result, last_raid_result)
+	change_state(GameState.HIDEOUT)
+
+func start_shelter_defense() -> void:
+	if not (current_world_data is Dictionary):
+		current_world_data = {}
+	HideoutProgression.ensure_shelter_defense_state(current_world_data)
+	time_elapsed_in_raid = 0.0
+	raid_kills_count = 0
+	var day: int = maxi(1, int(current_world_data.get("current_day", 1)))
+	var w_seed: int = int(current_world_data.get("world_seed", 1))
+	current_world_data["current_interior"] = {
+		"type": "shelter_defense",
+		"seed": w_seed + day * 97,
+		"entry_kind": "shelter_defense"
+	}
+	current_world_data.erase("raid_time_remaining")
+	current_state = GameState.IN_GAME
+	TransitionManager.change_scene("res://scenes/interior/building_interior_scene.tscn", "fade", 0.5)
+
+func end_shelter_defense(victory: bool, remaining_integrity: float, kills: int) -> void:
+	var summary: Dictionary = HideoutProgression.complete_shelter_defense(current_world_data, victory, remaining_integrity, kills)
+	if current_world_data is Dictionary:
+		current_world_data.erase("current_interior")
+		current_world_data.erase("raid_time_remaining")
+	last_raid_result = {
+		"result": "defense_won" if victory else "defense_lost",
+		"day": current_world_data.get("current_day", 1),
+		"time_spent": time_elapsed_in_raid,
+		"kills": kills,
+		"remaining_integrity": float(summary.get("integrity", remaining_integrity)),
+		"max_integrity": float(summary.get("max_integrity", 100.0)),
+		"reward_rubles": int(summary.get("reward_rubles", 0)),
+		"rubles_lost": int(summary.get("rubles_lost", 0)),
+		"items": []
+	}
+	if current_save_slot != "":
+		SaveManager.save_game(current_world_data, current_save_slot)
+	EventBus.raid_ended.emit(last_raid_result["result"], last_raid_result)
 	change_state(GameState.HIDEOUT)

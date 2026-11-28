@@ -360,6 +360,7 @@ func _ready() -> void:
 	_load_data()
 	if workbench:
 		workbench.setup(player_grid_mgr, stash_grid_mgr, equipment_data)
+	_setup_shelter_defense_button()
 	_check_last_raid_result()
 	_apply_backpack_grid_size()
 	_update_equipment_ui()
@@ -369,6 +370,7 @@ func _ready() -> void:
 	_refresh_workbench_ui()
 	HideoutProgression.refresh_progression_tab(self, progression_tab)
 	HideoutProgression.refresh_service_record_tab(self, service_record_tab)
+	_update_defense_button()
 	
 	# 반응형 레이아웃 연결
 	if ResponsiveManager:
@@ -1779,6 +1781,29 @@ func _check_last_raid_result() -> void:
 				result_title.text = "작전 시간 초과 (MIA)"
 			result_title.add_theme_color_override("font_color", Color.ORANGE)
 			desc_lines.append("제한 시간 내에 탈출하지 못해 실종되었습니다.")
+		elif res["result"] == "defense_won":
+			if UiIconManager:
+				UiIconManager.set_label_icon(result_title, "trophy", "쉘터 기지 방어 성공!", 22, 8, true)
+			else:
+				result_title.text = "쉘터 기지 방어 성공!"
+			result_title.add_theme_color_override("font_color", Color(0.4, 1.0, 0.55))
+			desc_lines.append("쉘터 외곽 방어선을 성공적으로 지켜냈습니다!")
+			var r_integ: int = int(round(float(res.get("remaining_integrity", 100.0))))
+			var m_integ: int = int(round(float(res.get("max_integrity", 100.0))))
+			var def_rew: int = int(res.get("reward_rubles", 0))
+			desc_lines.append("남은 쉘터 내구도: %d / %d  |  방어 포상금: +%d RUB" % [r_integ, m_integ, def_rew])
+			_update_money_label()
+		elif res["result"] == "defense_lost":
+			if UiIconManager:
+				UiIconManager.set_label_icon(result_title, "warn", "쉘터 기지 방어 실패", 22, 8, true)
+			else:
+				result_title.text = "쉘터 기지 방어 실패"
+			result_title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.35))
+			var lost_r: int = int(res.get("rubles_lost", 0))
+			desc_lines.append("적의 맹공에 방어선이 돌파되었습니다. (장착 장비는 안전하게 보존됨)")
+			if lost_r > 0:
+				desc_lines.append("긴급 복구 비용 차감: -%d RUB (시설 탭에서 쉘터 보수 권장)" % lost_r)
+				_update_money_label()
 			
 		var ic := func(k: String) -> String:
 			return (UiIconManager.bbcode_icon(k, 14) + " ") if UiIconManager else ""
@@ -1816,6 +1841,10 @@ func _check_last_raid_result() -> void:
 		if returned_sales is Array and not returned_sales.is_empty():
 			desc_lines.append("%s플리마켓 기간 만료 물품 %d건이 은신처 창고로 반송되었습니다." % [ic.call("box"), returned_sales.size()])
 		
+		if bool(res.get("shelter_raid_due", false)):
+			desc_lines.append("")
+			desc_lines.append("%s[경고] 3일 주기 쉘터 습격 경보가 발령되었습니다! 하단의 [기지 방어전 시작] 버튼으로 방어하십시오." % ic.call("warn"))
+		
 		result_desc.text = "[center]%s[/center]" % "\n".join(desc_lines)
 		GameManager.last_raid_result.clear()
 		_update_insurance_ui()
@@ -1838,12 +1867,72 @@ func _cleanup_transient_ui_state() -> void:
 	if tooltip and is_instance_valid(tooltip):
 		tooltip.hide()
 
+var defense_button: Button = null
+
+func _setup_shelter_defense_button() -> void:
+	var bottom_bar := get_node_or_null("BottomBar") as Control
+	if not bottom_bar or is_instance_valid(defense_button):
+		return
+	defense_button = Button.new()
+	defense_button.name = "DefenseButton"
+	defense_button.custom_minimum_size = Vector2(215, 48)
+	defense_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	defense_button.offset_left = -455.0
+	defense_button.offset_top = -24.0
+	defense_button.offset_right = -240.0
+	defense_button.offset_bottom = 24.0
+	defense_button.add_theme_font_size_override("font_size", 15)
+	defense_button.pressed.connect(_on_defense_button_pressed)
+	bottom_bar.add_child(defense_button)
+	_update_defense_button()
+
+func _update_defense_button() -> void:
+	if not is_instance_valid(defense_button) or not GameManager:
+		return
+	var sd: Dictionary = HideoutProgression.ensure_shelter_defense_state(GameManager.current_world_data)
+	var integ_pct: int = int(round(clampf(float(sd.get("integrity", 100.0)) / maxf(1.0, float(sd.get("max_integrity", 100.0))), 0.0, 1.0) * 100.0))
+	var is_due: bool = HideoutProgression.is_shelter_raid_due(GameManager.current_world_data)
+	if is_due:
+		defense_button.text = "기지 방어전 시작! (내구 %d%%)" % integ_pct
+		defense_button.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32))
+		if UiIconManager:
+			UiIconManager.set_button(defense_button, "warn", "", 16)
+	else:
+		var days_left: int = HideoutProgression.get_days_until_next_raid(GameManager.current_world_data)
+		defense_button.text = "기지 방어 (D-%d | %d%%)" % [days_left, integ_pct]
+		defense_button.add_theme_color_override("font_color", Color(0.70, 0.88, 1.0))
+		if UiIconManager:
+			UiIconManager.set_button(defense_button, "shield", "", 16)
+
+func _on_defense_button_pressed() -> void:
+	if not GameManager:
+		return
+	var is_due: bool = HideoutProgression.is_shelter_raid_due(GameManager.current_world_data)
+	if not is_due and not GameManager.is_sandbox_mode():
+		var days_left: int = HideoutProgression.get_days_until_next_raid(GameManager.current_world_data)
+		if EventBus and EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:shield] 아직 습격 경보가 발령되지 않았습니다. (다음 기지 방어전: D-%d)" % days_left)
+		if SoundManager:
+			SoundManager.play("menu_select")
+		return
+	_cleanup_transient_ui_state()
+	if workbench and workbench.has_method("_cancel_pending_preset_preview"):
+		workbench._cancel_pending_preset_preview()
+	if SoundManager:
+		SoundManager.play("menu_select")
+	_sync_save_data()
+	GameManager.start_shelter_defense()
+
 func _on_raid_pressed() -> void:
 	_cleanup_transient_ui_state()
 	if workbench and workbench.has_method("_cancel_pending_preset_preview"):
 		workbench._cancel_pending_preset_preview()
 	if SoundManager: SoundManager.play("menu_select")
 	_sync_save_data()
+	if GameManager and HideoutProgression.is_shelter_raid_due(GameManager.current_world_data):
+		var pen: Dictionary = HideoutProgression.apply_unattended_raid_penalty(GameManager.current_world_data)
+		if EventBus and EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:warn] 쉘터 방어전을 비운 사이 적 습격으로 내구도가 -%.0f 감소했습니다." % float(pen.get("damage", 25.0)))
 	if GameManager: GameManager.start_raid()
 
 func _on_menu_pressed() -> void:

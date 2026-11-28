@@ -93,6 +93,139 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 	var p_grid: InventoryGrid = hideout.get("player_grid_mgr") as InventoryGrid
 	var s_grid: InventoryGrid = hideout.get("stash_grid_mgr") as InventoryGrid
 
+	# 0. 쉘터 보수 및 방어 설비 섹션
+	var sd_state: Dictionary = HideoutProgression.ensure_shelter_defense_state(w_data)
+	var cur_integ: float = float(sd_state.get("integrity", 100.0))
+	var max_integ: float = float(sd_state.get("max_integrity", 100.0))
+	var is_due: bool = HideoutProgression.is_shelter_raid_due(w_data)
+	var days_left: int = HideoutProgression.get_days_until_next_raid(w_data)
+	var rep_cost: Dictionary = HideoutProgression.get_shelter_repair_cost(w_data)
+
+	var sd_card := PanelContainer.new()
+	var sd_vbox := VBoxContainer.new()
+	sd_vbox.add_theme_constant_override("separation", 6)
+	sd_card.add_child(sd_vbox)
+
+	var sd_hdr := Label.new()
+	sd_hdr.text = "쉘터 내구도 및 방어 설비 (Defense & Repair)"
+	sd_hdr.add_theme_font_size_override("font_size", 14)
+	sd_hdr.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if is_due else Color(0.55, 0.90, 1.0))
+	sd_vbox.add_child(sd_hdr)
+	if UiIconManager:
+		UiIconManager.set_label_icon(sd_hdr, "warn" if is_due else "shield", "", 16, 6)
+
+	var integ_row := HBoxContainer.new()
+	integ_row.add_theme_constant_override("separation", 10)
+	var integ_bar := ProgressBar.new()
+	integ_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	integ_bar.custom_minimum_size = Vector2(0, 18)
+	integ_bar.max_value = max_integ
+	integ_bar.value = cur_integ
+	integ_bar.show_percentage = false
+	integ_row.add_child(integ_bar)
+	var integ_lbl := Label.new()
+	integ_lbl.text = "%d / %d  (%s)" % [int(round(cur_integ)), int(round(max_integ)), "기지 습격 경보!" if is_due else "다음 습격 D-%d" % days_left]
+	integ_lbl.add_theme_font_size_override("font_size", 12)
+	integ_lbl.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32) if is_due else Color(0.85, 0.92, 0.98))
+	integ_row.add_child(integ_lbl)
+	sd_vbox.add_child(integ_row)
+
+	var rep_btn := Button.new()
+	var need_rep: float = float(rep_cost.get("missing", 0.0))
+	if need_rep <= 0.5:
+		rep_btn.text = "쉘터 보수 완료 (최대 내구도)"
+		rep_btn.disabled = true
+	else:
+		var r_rub: int = int(rep_cost.get("rubles", 0))
+		var r_scp: int = int(rep_cost.get("scrap", 0))
+		var r_wd: int = int(rep_cost.get("wood", 0))
+		var h_scp: int = HideoutProgression.count_total_item("고철", p_grid, s_grid)
+		var h_wd: int = HideoutProgression.count_total_item("나무", p_grid, s_grid)
+		rep_btn.text = "쉘터 외벽 보수/수리 (+%d) - %d RUB, 고철(%d/%d), 나무(%d/%d)" % [int(round(need_rep)), r_rub, h_scp, r_scp, h_wd, r_wd]
+		rep_btn.disabled = not (rubles >= r_rub and h_scp >= r_scp and h_wd >= r_wd)
+	if UiIconManager:
+		UiIconManager.set_button(rep_btn, "wrench", "", 15)
+	rep_btn.pressed.connect(func():
+		var rep_res: Dictionary = HideoutProgression.try_repair_shelter(w_data, p_grid, s_grid)
+		if bool(rep_res.get("ok", false)):
+			if SoundManager:
+				SoundManager.play("repair_hammer")
+			if EventBus and EventBus.has_signal("event_logged"):
+				EventBus.event_logged.emit("[icon:wrench] " + String(rep_res.get("msg", "")))
+			HideoutProgression._notify_hideout_state_changed(hideout, false)
+			HideoutProgression.refresh_progression_tab(hideout, tab_root)
+		elif EventBus and EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:warn] " + String(rep_res.get("msg", "")))
+	)
+	sd_vbox.add_child(rep_btn)
+	fac_list.add_child(sd_card)
+
+	var defs_dict: Dictionary = sd_state.get("defenses", {})
+	for def_id in HideoutProgression.SHELTER_DEFENSES.keys():
+		var d_cfg: Dictionary = HideoutProgression.SHELTER_DEFENSES[def_id]
+		var cur_dlv: int = int(defs_dict.get(def_id, 0))
+		var max_dlv: int = int(d_cfg.get("max_level", 3))
+		var dcard := PanelContainer.new()
+		var dvbox := VBoxContainer.new()
+		dvbox.add_theme_constant_override("separation", 4)
+		dcard.add_child(dvbox)
+		var dheader := Label.new()
+		dheader.text = "[방어] %s  [Lv.%d / %d]" % [String(d_cfg["name"]), cur_dlv, max_dlv]
+		dheader.add_theme_font_size_override("font_size", 13)
+		dheader.add_theme_color_override("font_color", Color(0.55, 0.95, 0.72) if cur_dlv > 0 else Color(0.92, 0.92, 0.96))
+		dvbox.add_child(dheader)
+		if UiIconManager:
+			UiIconManager.set_label_icon(dheader, String(d_cfg.get("icon", "shield")), "", 15, 5)
+		var ddesc := Label.new()
+		ddesc.text = String(d_cfg["desc"])
+		ddesc.add_theme_font_size_override("font_size", 11)
+		ddesc.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85))
+		dvbox.add_child(ddesc)
+		if cur_dlv < max_dlv:
+			var dnext: Dictionary = d_cfg["levels"][cur_dlv]
+			var drub: int = int(dnext.get("rubles", 0))
+			var ditems: Dictionary = dnext.get("items", {})
+			var dcan: bool = (rubles >= drub)
+			var dparts: Array = ["%d RUB" % drub]
+			for dit_id in ditems.keys():
+				var dneed: int = int(ditems[dit_id])
+				var dhave: int = HideoutProgression.count_total_item(String(dit_id), p_grid, s_grid)
+				if dhave < dneed:
+					dcan = false
+				dparts.append("%s (%d/%d)" % [String(dit_id), dhave, dneed])
+			var dreq_lbl := Label.new()
+			dreq_lbl.text = "필요 조건: " + ", ".join(dparts)
+			dreq_lbl.add_theme_font_size_override("font_size", 11)
+			dreq_lbl.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5) if dcan else Color(1.0, 0.55, 0.45))
+			dvbox.add_child(dreq_lbl)
+			var dup_btn := Button.new()
+			dup_btn.text = "방어 설비 Lv.%d 시공" % (cur_dlv + 1)
+			dup_btn.disabled = not dcan
+			if UiIconManager:
+				UiIconManager.set_button(dup_btn, "upgrade", "", 15)
+			var did_cap: String = String(def_id)
+			dup_btn.pressed.connect(func():
+				var u_res: Dictionary = HideoutProgression.try_upgrade_defense(did_cap, w_data, p_grid, s_grid)
+				if bool(u_res.get("ok", false)):
+					if SoundManager:
+						SoundManager.play("repair_hammer")
+					if EventBus and EventBus.has_signal("event_logged"):
+						EventBus.event_logged.emit("[icon:shield] " + String(u_res.get("msg", "")))
+					HideoutProgression._notify_hideout_state_changed(hideout, false)
+					if hideout.has_method("_update_defense_button"):
+						hideout.call("_update_defense_button")
+					HideoutProgression.refresh_progression_tab(hideout, tab_root)
+				elif EventBus and EventBus.has_signal("event_logged"):
+					EventBus.event_logged.emit("[icon:warn] " + String(u_res.get("msg", "")))
+			)
+			dvbox.add_child(dup_btn)
+		else:
+			var dmax := Label.new()
+			dmax.text = "방어 설비 최고 단계 완료 (MAX)"
+			dmax.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+			dvbox.add_child(dmax)
+		fac_list.add_child(dcard)
+
 	# 1. 시설 목록 렌더링
 	for fac_id in HideoutProgression.FACILITIES.keys():
 		var f_data: Dictionary = HideoutProgression.FACILITIES[fac_id]

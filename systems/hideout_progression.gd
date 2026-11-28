@@ -782,3 +782,255 @@ static func setup_service_record_tab(_hideout: Control, tab_container: TabContai
 static func refresh_service_record_tab(hideout: Control, tab_root: Control) -> void:
 	var view_script: Script = _get_view_script()
 	view_script.refresh_service_record_tab(hideout, tab_root)
+
+const SHELTER_RAID_INTERVAL_DAYS: int = 3
+
+const SHELTER_DEFENSES: Dictionary = {
+	"barricade": {
+		"name": "외벽 강화 바리케이드",
+		"icon": "shield",
+		"desc": "쉘터 최대 내구도(Max Integrity)를 강화하고 방치 습격 피해를 경감합니다.",
+		"max_level": 3,
+		"levels": [
+			{"rubles": 3500, "items": {"나무": 3, "못": 3}, "max_integrity": 130.0},
+			{"rubles": 7500, "items": {"고철": 3, "나무": 4, "못": 4}, "max_integrity": 165.0},
+			{"rubles": 15000, "items": {"고철": 5, "기계 부품": 2}, "max_integrity": 200.0}
+		]
+	},
+	"security_traps": {
+		"name": "자동 방어 덫 지대",
+		"icon": "warn",
+		"desc": "기지 방어전 진입로에 자동 강철 덫을 배치하여 적에게 주기적 피해를 입힙니다.",
+		"max_level": 3,
+		"levels": [
+			{"rubles": 4000, "items": {"고철": 2, "못": 3}, "trap_count": 2, "trap_damage": 24.0},
+			{"rubles": 8500, "items": {"고철": 4, "폐전선": 2}, "trap_count": 4, "trap_damage": 36.0},
+			{"rubles": 16000, "items": {"기계 부품": 2, "고철": 5}, "trap_count": 6, "trap_damage": 50.0}
+		]
+	},
+	"perimeter_lights": {
+		"name": "외곽 경계 탐조등",
+		"icon": "power",
+		"desc": "방어 구역 시야 조명을 밝히고 눈부심으로 침입 적 이동 속도를 늦춥니다.",
+		"max_level": 3,
+		"levels": [
+			{"rubles": 3000, "items": {"폐전선": 2, "비상용 배터리": 1}, "slow_mult": 0.90, "light_energy": 1.25},
+			{"rubles": 7000, "items": {"비상용 배터리": 2, "라디오 부품": 1}, "slow_mult": 0.80, "light_energy": 1.50},
+			{"rubles": 14000, "items": {"기계 부품": 2, "라디오 부품": 2}, "slow_mult": 0.70, "light_energy": 1.80}
+		]
+	}
+}
+
+static func get_defense_level(world_data: Dictionary, def_id: String) -> int:
+	var hideout_d: Variant = world_data.get("hideout", {})
+	if not (hideout_d is Dictionary):
+		return 0
+	var sd: Variant = (hideout_d as Dictionary).get("shelter_defense", {})
+	if not (sd is Dictionary):
+		return 0
+	var defs: Variant = (sd as Dictionary).get("defenses", {})
+	if not (defs is Dictionary):
+		return 0
+	return maxi(0, int((defs as Dictionary).get(def_id, 0)))
+
+static func get_shelter_max_integrity(world_data: Dictionary) -> float:
+	var lv: int = get_defense_level(world_data, "barricade")
+	if lv <= 0:
+		return 100.0
+	var levels: Array = SHELTER_DEFENSES["barricade"]["levels"]
+	var idx: int = mini(lv - 1, levels.size() - 1)
+	return float((levels[idx] as Dictionary).get("max_integrity", 100.0))
+
+static func get_trap_stats(world_data: Dictionary) -> Dictionary:
+	var lv: int = get_defense_level(world_data, "security_traps")
+	if lv <= 0:
+		return {"level": 0, "trap_count": 0, "trap_damage": 0.0}
+	var levels: Array = SHELTER_DEFENSES["security_traps"]["levels"]
+	var cfg: Dictionary = levels[mini(lv - 1, levels.size() - 1)]
+	return {
+		"level": lv,
+		"trap_count": int(cfg.get("trap_count", 0)),
+		"trap_damage": float(cfg.get("trap_damage", 0.0))
+	}
+
+static func get_perimeter_lights_stats(world_data: Dictionary) -> Dictionary:
+	var lv: int = get_defense_level(world_data, "perimeter_lights")
+	if lv <= 0:
+		return {"level": 0, "slow_mult": 1.0, "light_energy": 0.95}
+	var levels: Array = SHELTER_DEFENSES["perimeter_lights"]["levels"]
+	var cfg: Dictionary = levels[mini(lv - 1, levels.size() - 1)]
+	return {
+		"level": lv,
+		"slow_mult": float(cfg.get("slow_mult", 1.0)),
+		"light_energy": float(cfg.get("light_energy", 1.25))
+	}
+
+static func ensure_shelter_defense_state(world_data: Dictionary) -> Dictionary:
+	if not world_data.has("hideout") or not (world_data["hideout"] is Dictionary):
+		world_data["hideout"] = {"stash": [], "upgrades": {}, "completed_quests": []}
+	var hideout_d: Dictionary = world_data["hideout"]
+	if not hideout_d.has("shelter_defense") or not (hideout_d["shelter_defense"] is Dictionary):
+		hideout_d["shelter_defense"] = {
+			"integrity": 100.0,
+			"max_integrity": 100.0,
+			"last_raid_day": 0,
+			"defenses_cleared": 0,
+			"defenses": {"barricade": 0, "security_traps": 0, "perimeter_lights": 0}
+		}
+	var sd: Dictionary = hideout_d["shelter_defense"]
+	if not sd.has("defenses") or not (sd["defenses"] is Dictionary):
+		sd["defenses"] = {"barricade": 0, "security_traps": 0, "perimeter_lights": 0}
+	var defs: Dictionary = sd["defenses"]
+	for k in SHELTER_DEFENSES.keys():
+		if not defs.has(k):
+			defs[k] = 0
+	var max_i: float = get_shelter_max_integrity(world_data)
+	sd["max_integrity"] = max_i
+	if not sd.has("integrity"):
+		sd["integrity"] = max_i
+	else:
+		sd["integrity"] = clampf(float(sd["integrity"]), 0.0, max_i)
+	if not sd.has("last_raid_day"):
+		sd["last_raid_day"] = 0
+	if not sd.has("defenses_cleared"):
+		sd["defenses_cleared"] = 0
+	return sd
+
+static func is_shelter_raid_due(world_data: Dictionary) -> bool:
+	var sd: Dictionary = ensure_shelter_defense_state(world_data)
+	var day: int = maxi(1, int(world_data.get("current_day", 1)))
+	var last_day: int = int(sd.get("last_raid_day", 0))
+	return day >= SHELTER_RAID_INTERVAL_DAYS and (day - last_day) >= SHELTER_RAID_INTERVAL_DAYS
+
+static func get_days_until_next_raid(world_data: Dictionary) -> int:
+	if is_shelter_raid_due(world_data):
+		return 0
+	var sd: Dictionary = ensure_shelter_defense_state(world_data)
+	var day: int = maxi(1, int(world_data.get("current_day", 1)))
+	var last_day: int = maxi(0, int(sd.get("last_raid_day", 0)))
+	var elapsed: int = maxi(0, day - last_day)
+	return maxi(1, SHELTER_RAID_INTERVAL_DAYS - elapsed)
+
+static func get_shelter_repair_cost(world_data: Dictionary) -> Dictionary:
+	var sd: Dictionary = ensure_shelter_defense_state(world_data)
+	var max_i: float = float(sd.get("max_integrity", 100.0))
+	var cur_i: float = float(sd.get("integrity", max_i))
+	var missing: float = maxf(0.0, max_i - cur_i)
+	if missing <= 0.5:
+		return {"missing": 0.0, "rubles": 0, "scrap": 0, "wood": 0}
+	var units: int = maxi(1, int(ceil(missing / 25.0)))
+	return {
+		"missing": missing,
+		"rubles": units * 500,
+		"scrap": units,
+		"wood": units
+	}
+
+static func try_repair_shelter(w_data: Dictionary, p_grid: InventoryGrid, s_grid: InventoryGrid) -> Dictionary:
+	var sd: Dictionary = ensure_shelter_defense_state(w_data)
+	var cost: Dictionary = get_shelter_repair_cost(w_data)
+	var missing: float = float(cost.get("missing", 0.0))
+	if missing <= 0.0:
+		return {"ok": false, "msg": "쉘터 내구도가 이미 최대 상태입니다.", "repaired": 0.0}
+	var req_rub: int = int(cost.get("rubles", 0))
+	var req_scrap: int = int(cost.get("scrap", 0))
+	var req_wood: int = int(cost.get("wood", 0))
+	if not w_data.has("player") or not (w_data["player"] is Dictionary):
+		w_data["player"] = {}
+	var cur_rub: int = int(w_data["player"].get("rubles", 0))
+	var have_scrap: int = count_total_item("고철", p_grid, s_grid)
+	var have_wood: int = count_total_item("나무", p_grid, s_grid)
+	if cur_rub < req_rub or have_scrap < req_scrap or have_wood < req_wood:
+		return {
+			"ok": false,
+			"msg": "보수 자원 부족 (%d RUB, 고철 %d/%d, 나무 %d/%d)" % [req_rub, have_scrap, req_scrap, have_wood, req_wood],
+			"repaired": 0.0
+		}
+	w_data["player"]["rubles"] = cur_rub - req_rub
+	consume_total_item("고철", req_scrap, p_grid, s_grid)
+	consume_total_item("나무", req_wood, p_grid, s_grid)
+	var max_i: float = float(sd.get("max_integrity", 100.0))
+	sd["integrity"] = max_i
+	return {
+		"ok": true,
+		"msg": "쉘터 외벽 및 설비를 완전 보수했습니다. (+%.0f 내구도)" % missing,
+		"repaired": missing
+	}
+
+static func try_upgrade_defense(def_id: String, w_data: Dictionary, p_grid: InventoryGrid, s_grid: InventoryGrid) -> Dictionary:
+	if not SHELTER_DEFENSES.has(def_id):
+		return {"ok": false, "msg": "존재하지 않는 방어 설비입니다."}
+	var sd: Dictionary = ensure_shelter_defense_state(w_data)
+	var defs: Dictionary = sd["defenses"]
+	var cur_lv: int = int(defs.get(def_id, 0))
+	var d_cfg: Dictionary = SHELTER_DEFENSES[def_id]
+	var max_lv: int = int(d_cfg.get("max_level", 3))
+	if cur_lv >= max_lv:
+		return {"ok": false, "msg": "이미 최대 레벨(MAX)입니다."}
+	var levels: Array = d_cfg.get("levels", [])
+	var next_req: Dictionary = levels[cur_lv]
+	var req_rub: int = int(next_req.get("rubles", 0))
+	if not w_data.has("player") or not (w_data["player"] is Dictionary):
+		w_data["player"] = {}
+	var cur_rub: int = int(w_data["player"].get("rubles", 0))
+	if cur_rub < req_rub:
+		return {"ok": false, "msg": "자금이 부족합니다. (필요: %d RUB)" % req_rub}
+	var req_items: Dictionary = next_req.get("items", {})
+	for it_id in req_items.keys():
+		if count_total_item(String(it_id), p_grid, s_grid) < int(req_items[it_id]):
+			return {"ok": false, "msg": "재료 [%s]가 부족합니다." % String(it_id)}
+	w_data["player"]["rubles"] = cur_rub - req_rub
+	for it_id in req_items.keys():
+		consume_total_item(String(it_id), int(req_items[it_id]), p_grid, s_grid)
+	var old_max: float = get_shelter_max_integrity(w_data)
+	defs[def_id] = cur_lv + 1
+	var new_max: float = get_shelter_max_integrity(w_data)
+	sd["max_integrity"] = new_max
+	if new_max > old_max:
+		sd["integrity"] = minf(new_max, float(sd.get("integrity", old_max)) + (new_max - old_max))
+	return {"ok": true, "msg": "%s Lv.%d 시공 완료!" % [String(d_cfg["name"]), cur_lv + 1], "level": cur_lv + 1}
+
+static func apply_unattended_raid_penalty(world_data: Dictionary) -> Dictionary:
+	var sd: Dictionary = ensure_shelter_defense_state(world_data)
+	var day: int = maxi(1, int(world_data.get("current_day", 1)))
+	var barricade_lv: int = get_defense_level(world_data, "barricade")
+	var dmg: float = clampf(35.0 - float(barricade_lv) * 5.0, 15.0, 35.0)
+	var before: float = float(sd.get("integrity", 100.0))
+	var after: float = maxf(0.0, before - dmg)
+	sd["integrity"] = after
+	sd["last_raid_day"] = day
+	var rubles_lost: int = 0
+	if after <= 0.0 and world_data.has("player") and world_data["player"] is Dictionary:
+		var cur_rub: int = int(world_data["player"].get("rubles", 0))
+		rubles_lost = mini(1500, int(round(float(cur_rub) * 0.15)))
+		world_data["player"]["rubles"] = maxi(0, cur_rub - rubles_lost)
+	return {"damage": dmg, "integrity": after, "rubles_lost": rubles_lost, "day": day}
+
+static func complete_shelter_defense(world_data: Dictionary, victory: bool, remaining_integrity: float, kills: int) -> Dictionary:
+	var sd: Dictionary = ensure_shelter_defense_state(world_data)
+	var day: int = maxi(1, int(world_data.get("current_day", 1)))
+	var max_i: float = float(sd.get("max_integrity", 100.0))
+	sd["last_raid_day"] = day
+	if not world_data.has("player") or not (world_data["player"] is Dictionary):
+		world_data["player"] = {}
+	var reward_rubles: int = 0
+	var rubles_lost: int = 0
+	if victory:
+		sd["integrity"] = clampf(remaining_integrity, 10.0, max_i)
+		sd["defenses_cleared"] = int(sd.get("defenses_cleared", 0)) + 1
+		reward_rubles = 2500 + maxi(0, kills) * 120
+		world_data["player"]["rubles"] = int(world_data["player"].get("rubles", 0)) + reward_rubles
+		world_data["player"]["kills_total"] = int(world_data["player"].get("kills_total", 0)) + maxi(0, kills)
+	else:
+		sd["integrity"] = clampf(maxf(15.0, remaining_integrity), 0.0, max_i)
+		var cur_rub: int = int(world_data["player"].get("rubles", 0))
+		rubles_lost = mini(1500, int(round(float(cur_rub) * 0.10)))
+		world_data["player"]["rubles"] = maxi(0, cur_rub - rubles_lost)
+	return {
+		"victory": victory,
+		"integrity": float(sd["integrity"]),
+		"max_integrity": max_i,
+		"reward_rubles": reward_rubles,
+		"rubles_lost": rubles_lost,
+		"defenses_cleared": int(sd.get("defenses_cleared", 0))
+	}
