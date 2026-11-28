@@ -10,7 +10,7 @@ var listings: Array = []
 var player_listings: Array = []
 var daily_bounties: Array[Dictionary] = []
 
-const MAX_PLAYER_LISTINGS: int = 3
+const MAX_PLAYER_LISTINGS: int = 12
 const MIN_LISTING_FEE_RATE: float = 0.05
 const MAX_LISTING_FEE_RATE: float = 0.35
 const PRESSURE_MIN: float = -0.60
@@ -487,6 +487,28 @@ func register_item(item_name: String, count: int, price: int, upfront_fee_paid: 
 	next_player_listing_id += 1
 	record_player_sale(resolved, count)
 	return true
+
+func register_items_batch(entries: Array) -> Dictionary:
+	var reg_cnt: int = 0
+	var fail_cnt: int = 0
+	for e in entries:
+		if not (e is Dictionary):
+			fail_cnt += 1
+			continue
+		var raw_cd: Variant = e.get("custom_data", {})
+		var cd: Dictionary = raw_cd if raw_cd is Dictionary else {}
+		var ok: bool = register_item(
+			String(e.get("item_name", "")),
+			int(e.get("count", 1)),
+			int(e.get("price", 100)),
+			bool(e.get("upfront_fee_paid", false)),
+			cd
+		)
+		if ok:
+			reg_cnt += 1
+		else:
+			fail_cnt += 1
+	return {"registered": reg_cnt, "failed": fail_cnt}
 
 func add_listing(listing_data: Dictionary) -> bool:
 	var raw_cd: Dictionary = listing_data.get("custom_data", {}) if (listing_data.get("custom_data") is Dictionary) else {}

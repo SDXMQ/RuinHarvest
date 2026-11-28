@@ -121,6 +121,17 @@ static func setup_traders_bulk_ui(ho: Control) -> void:
 	ho.trader_btn_non_gear.pressed.connect(func(): ho._auto_select_bulk_sell("non_gear"))
 	btn_bar.add_child(ho.trader_btn_non_gear)
 
+	ho.trader_btn_all = Button.new()
+	ho.trader_btn_all.theme_type_variation = &"SmallButton"
+	if UiIconManager:
+		UiIconManager.set_button(ho.trader_btn_all, "check", "전체 담기", 14)
+	else:
+		ho.trader_btn_all.text = "전체 담기"
+	ho.trader_btn_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ho.trader_btn_all.add_theme_font_size_override("font_size", 11)
+	ho.trader_btn_all.pressed.connect(func(): ho._auto_select_bulk_sell("all"))
+	btn_bar.add_child(ho.trader_btn_all)
+
 	var btn_clear := Button.new()
 	btn_clear.theme_type_variation = &"DangerButton"
 	if UiIconManager:
@@ -136,7 +147,7 @@ static func setup_traders_bulk_ui(ho: Control) -> void:
 	btn_bar.add_child(btn_clear)
 
 	ho.sell_grid_header_lbl = Label.new()
-	ho.sell_grid_header_lbl.text = "Alt+좌클릭 / 우클릭: 담기 토글 | 빈 공간 드래그: 범위(Marquee) 선택 | [L]: 잠금"
+	ho.sell_grid_header_lbl.text = "Alt/우클릭: 담기 | Shift+클릭: 동일 품목 모두 담기 | 드래그: 범위 선택 | [L]: 잠금"
 	ho.sell_grid_header_lbl.add_theme_font_size_override("font_size", 10)
 	ho.sell_grid_header_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.92))
 	center_col.add_child(ho.sell_grid_header_lbl)
@@ -425,6 +436,14 @@ static func _update_bulk_sell_toggle_buttons(ho: Control) -> void:
 		else:
 			ho.trader_btn_non_gear.text = "장비/무기 제외 해제" if ng_all else "장비/무기 제외 모두 담기"
 		ho.trader_btn_non_gear.add_theme_color_override("font_color", Color(0.45, 1.0, 0.72) if ng_all else Color(0.92, 0.94, 0.96))
+	if ho.trader_btn_all:
+		var all_cands: Array = HideoutProgression.collect_bulk_sell_candidates("all", ho.player_grid_mgr, ho.stash_grid_mgr)
+		var all_sel: bool = _are_all_bulk_candidates_selected(ho, all_cands)
+		if UiIconManager:
+			UiIconManager.set_button(ho.trader_btn_all, "check" if all_sel else "box", "전체 해제" if all_sel else "전체 담기", 14)
+		else:
+			ho.trader_btn_all.text = "전체 해제" if all_sel else "전체 담기"
+		ho.trader_btn_all.add_theme_color_override("font_color", Color(0.45, 1.0, 0.72) if all_sel else Color(0.92, 0.94, 0.96))
 
 static func _refresh_sell_receipt_panel(ho: Control) -> void:
 	if not ho.sell_receipt_list_vbox or not ho.sell_receipt_summary_lbl or not ho.sell_bulk_btn:
@@ -552,6 +571,45 @@ static func execute_bulk_sell(ho: Control) -> void:
 		ho._refresh_trader_ui()
 		ho._sync_save_data()
 
+static func toggle_same_id_sell_selection(ho: Control, target_item: Dictionary) -> void:
+	if target_item.is_empty():
+		return
+	var target_id: String = str(target_item.get("id", ""))
+	if target_id == "":
+		return
+	var matches: Array[Dictionary] = []
+	for pair in [{"grid": ho.player_grid_mgr, "is_stash": false}, {"grid": ho.stash_grid_mgr, "is_stash": true}]:
+		var g: InventoryGrid = pair["grid"] as InventoryGrid
+		var st: bool = bool(pair["is_stash"])
+		if not g:
+			continue
+		for it in g.items:
+			if it.is_empty() or bool(it.get("locked", false)) or g.is_item_in_secure_zone(it):
+				continue
+			var inner: Variant = it.get("inner_items", [])
+			if inner is Array and not inner.is_empty():
+				continue
+			if InventoryGrid.is_same_item_id(str(it.get("id", "")), target_id):
+				var uid: String = str(it.get("uid", ""))
+				if uid != "":
+					matches.append({"uid": uid, "is_stash": st, "source_grid": g})
+	if matches.is_empty():
+		return
+	var all_on: bool = true
+	for m in matches:
+		if not ho.selected_sell_uids.has(str(m["uid"])):
+			all_on = false
+			break
+	if all_on:
+		for m in matches:
+			ho.selected_sell_uids.erase(str(m["uid"]))
+	else:
+		for m in matches:
+			ho.selected_sell_uids[str(m["uid"])] = m
+	ho._refresh_trader_sell_ui()
+	if SoundManager:
+		SoundManager.play("menu_move" if all_on else "menu_select")
+
 static func handle_sell_grid_input(ho: Control, event: InputEvent, ctrl: Control, mgr: InventoryGrid, is_stash: bool) -> void:
 	if not ctrl or not mgr:
 		return
@@ -586,14 +644,20 @@ static func handle_sell_grid_input(ho: Control, event: InputEvent, ctrl: Control
 			ho.tooltip.hide()
 		ctrl.queue_redraw()
 	elif event is InputEventMouseButton:
+		var shift_held: bool = event.shift_pressed or Input.is_key_pressed(KEY_SHIFT)
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			var r_item: Dictionary = mgr.get_item_at(cx, cy)
 			if not r_item.is_empty():
-				ho._toggle_sell_selection(r_item, mgr, is_stash)
+				if shift_held:
+					toggle_same_id_sell_selection(ho, r_item)
+				else:
+					ho._toggle_sell_selection(r_item, mgr, is_stash)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				var l_item: Dictionary = mgr.get_item_at(cx, cy)
-				if (event.alt_pressed or Input.is_key_pressed(KEY_ALT)) and not l_item.is_empty():
+				if shift_held and not l_item.is_empty():
+					toggle_same_id_sell_selection(ho, l_item)
+				elif (event.alt_pressed or Input.is_key_pressed(KEY_ALT)) and not l_item.is_empty():
 					ho._toggle_sell_selection(l_item, mgr, is_stash)
 				else:
 					ho._is_marquee_selecting = true
@@ -613,7 +677,10 @@ static func handle_sell_grid_input(ho: Control, event: InputEvent, ctrl: Control
 				if m_rect.size.x < 6.0 and m_rect.size.y < 6.0:
 					var click_item: Dictionary = mgr.get_item_at(cx, cy)
 					if not click_item.is_empty():
-						ho._toggle_sell_selection(click_item, mgr, is_stash)
+						if shift_held:
+							toggle_same_id_sell_selection(ho, click_item)
+						else:
+							ho._toggle_sell_selection(click_item, mgr, is_stash)
 				else:
 					apply_marquee_selection(ho, m_rect, mgr, is_stash, ctrl)
 				ctrl.queue_redraw()

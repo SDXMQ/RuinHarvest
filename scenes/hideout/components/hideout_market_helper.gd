@@ -182,6 +182,40 @@ static func setup_market_controls(ho: Control) -> void:
 		ratio_row.add_child(r_btn)
 		ho.market_ratio_buttons[str(r_val)] = r_btn
 
+	# 3.5 일괄 선택 컨트롤 바
+	var batch_row := HBoxContainer.new()
+	batch_row.add_theme_constant_override("separation", 6)
+	reg_col.add_child(batch_row)
+
+	ho.market_btn_select_all = Button.new()
+	ho.market_btn_select_all.theme_type_variation = &"SmallButton"
+	if UiIconManager:
+		UiIconManager.set_button(ho.market_btn_select_all, "check", "필터 결과 전체 선택", 13)
+	else:
+		ho.market_btn_select_all.text = "필터 결과 전체 선택"
+	ho.market_btn_select_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ho.market_btn_select_all.add_theme_font_size_override("font_size", 10)
+	ho.market_btn_select_all.focus_mode = Control.FOCUS_NONE
+	ho.market_btn_select_all.pressed.connect(func(): select_all_filtered_market_items(ho))
+	batch_row.add_child(ho.market_btn_select_all)
+
+	ho.market_btn_clear_sel = Button.new()
+	ho.market_btn_clear_sel.theme_type_variation = &"DangerButton"
+	if UiIconManager:
+		UiIconManager.set_button(ho.market_btn_clear_sel, "close", "선택 해제", 13)
+	else:
+		ho.market_btn_clear_sel.text = "선택 해제"
+	ho.market_btn_clear_sel.custom_minimum_size = Vector2(92, 0)
+	ho.market_btn_clear_sel.add_theme_font_size_override("font_size", 10)
+	ho.market_btn_clear_sel.focus_mode = Control.FOCUS_NONE
+	ho.market_btn_clear_sel.pressed.connect(func():
+		ho.market_selected_uids.clear()
+		ho.market_selected_uid = ""
+		ho._refresh_market_register_ui()
+		if SoundManager: SoundManager.play("menu_move")
+	)
+	batch_row.add_child(ho.market_btn_clear_sel)
+
 	# 4. 배낭 & 창고 2D 그리드
 	ho.market_grids_scroll = ScrollContainer.new()
 	ho.market_grids_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -196,7 +230,7 @@ static func setup_market_controls(ho: Control) -> void:
 	ho.market_grids_scroll.add_child(grids_vbox)
 
 	var mp_hdr := Label.new()
-	mp_hdr.text = "내 배낭 (클릭: 선택 | 더블클릭·Ctrl+클릭: 즉시 등록 | [L]: 잠금)"
+	mp_hdr.text = "내 배낭 (클릭: 다중 선택 | 더블클릭·Ctrl+클릭: 즉시 등록 | [L]: 잠금)"
 	mp_hdr.add_theme_font_size_override("font_size", 11)
 	mp_hdr.add_theme_color_override("font_color", Color(0.95, 0.82, 0.36))
 	grids_vbox.add_child(mp_hdr)
@@ -373,8 +407,8 @@ static func refresh_market_ui(ho: Control) -> void:
 				UiIconManager.set_button(sell_b_btn, "fire", "납품", 14)
 			else:
 				sell_b_btn.text = "납품"
-			sell_b_btn.custom_minimum_size = Vector2(82, 30)
-			sell_b_btn.tooltip_text = "즉시 납품 (+%d RUB)" % b_price
+			sell_b_btn.custom_minimum_size = Vector2(68, 30)
+			sell_b_btn.tooltip_text = "1개 즉시 납품 (+%d RUB)" % b_price
 			sell_b_btn.disabled = (owned_cnt <= 0)
 			var cap_id: String = b_id
 			sell_b_btn.pressed.connect(func():
@@ -387,6 +421,28 @@ static func refresh_market_ui(ho: Control) -> void:
 					ho._sync_save_data()
 			)
 			b_row.add_child(sell_b_btn)
+
+			var sell_all_b_btn := Button.new()
+			sell_all_b_btn.theme_type_variation = &"PrimaryButton"
+			var all_b_txt: String = ("전량 (x%d)" % owned_cnt) if owned_cnt > 1 else "전량 납품"
+			if UiIconManager:
+				UiIconManager.set_button(sell_all_b_btn, "money_green", all_b_txt, 14)
+			else:
+				sell_all_b_btn.text = all_b_txt
+			sell_all_b_btn.custom_minimum_size = Vector2(96, 30)
+			sell_all_b_btn.tooltip_text = "보유 %d개 일괄 납품 (+%d RUB)" % [owned_cnt, b_price * owned_cnt]
+			sell_all_b_btn.disabled = (owned_cnt <= 0)
+			var cap_owned: int = maxi(1, owned_cnt)
+			sell_all_b_btn.pressed.connect(func():
+				var res_all: Dictionary = FleaMarket.fulfill_bounty_order(cap_id, cap_owned, GameManager.current_world_data, ho.player_grid_mgr, ho.stash_grid_mgr)
+				if bool(res_all.get("success", false)):
+					if SoundManager: SoundManager.play("level_up")
+					ho._update_money_label()
+					ho._refresh_stash_ui()
+					ho._refresh_market_ui()
+					ho._sync_save_data()
+			)
+			b_row.add_child(sell_all_b_btn)
 			b_vbox.add_child(b_row)
 		ho.market_items_vbox.add_child(bounty_panel)
 
@@ -530,6 +586,16 @@ static func refresh_market_register_ui(ho: Control) -> void:
 	var total_matched: int = 0
 	var selected_still_exists: bool = false
 
+	# 유효하지 않은 다중 선택 항목 정리
+	var erase_uids: Array[String] = []
+	for sel_u in ho.market_selected_uids.keys():
+		var sel_entry: Dictionary = ho.market_selected_uids[sel_u]
+		var s_mgr: InventoryGrid = ho.stash_grid_mgr if bool(sel_entry.get("is_stash", false)) else ho.player_grid_mgr
+		if not s_mgr or s_mgr.get_item_by_uid(str(sel_u)).is_empty():
+			erase_uids.append(str(sel_u))
+	for eu in erase_uids:
+		ho.market_selected_uids.erase(eu)
+
 	var pairs: Array = [
 		{"ctrl": ho.market_player_grid_ctrl, "mgr": ho.player_grid_mgr, "is_stash": false},
 		{"ctrl": ho.market_stash_grid_ctrl, "mgr": ho.stash_grid_mgr, "is_stash": true}
@@ -565,16 +631,21 @@ static func refresh_market_register_ui(ho: Control) -> void:
 			ctrl.set_meta("filter_active", filter_active)
 			ctrl.set_meta("matched_uids", matched_uids)
 			ctrl.set_meta("unavailable_uids", unavail_uids)
+			ctrl.set_meta("selected_sell_uids", ho.market_selected_uids)
 			ctrl.set_meta("active_focus_uid", ho.market_selected_uid)
 			ctrl.queue_redraw()
 
 	if not selected_still_exists:
 		ho.market_selected_uid = ""
+		if not ho.market_selected_uids.is_empty():
+			var first_k: String = str(ho.market_selected_uids.keys()[0])
+			ho.market_selected_uid = first_k
+			ho.market_selected_is_stash = bool(ho.market_selected_uids[first_k].get("is_stash", false))
 		if ho.market_player_grid_ctrl:
-			ho.market_player_grid_ctrl.set_meta("active_focus_uid", "")
+			ho.market_player_grid_ctrl.set_meta("active_focus_uid", ho.market_selected_uid)
 			ho.market_player_grid_ctrl.queue_redraw()
 		if ho.market_stash_grid_ctrl:
-			ho.market_stash_grid_ctrl.set_meta("active_focus_uid", "")
+			ho.market_stash_grid_ctrl.set_meta("active_focus_uid", ho.market_selected_uid)
 			ho.market_stash_grid_ctrl.queue_redraw()
 
 	if ho.market_result_count_lbl:
@@ -582,25 +653,157 @@ static func refresh_market_register_ui(ho: Control) -> void:
 
 	refresh_market_selection_preview(ho)
 
+static func select_all_filtered_market_items(ho: Control) -> void:
+	var rem_slots: int = FleaMarket.get_remaining_listing_slots() if FleaMarket else 0
+	if rem_slots <= 0:
+		if EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:warn] 남은 암시장 위탁 슬롯이 없습니다.")
+		if SoundManager: SoundManager.play("hit_melee")
+		return
+	ho.market_selected_uids.clear()
+	ho.market_selected_uid = ""
+	var pairs: Array = [
+		{"mgr": ho.player_grid_mgr, "is_stash": false},
+		{"mgr": ho.stash_grid_mgr, "is_stash": true}
+	]
+	for p in pairs:
+		var mgr: InventoryGrid = p["mgr"] as InventoryGrid
+		var is_st: bool = bool(p["is_stash"])
+		if not mgr:
+			continue
+		for it in mgr.items:
+			if it.is_empty():
+				continue
+			if ho.market_selected_uids.size() >= rem_slots:
+				break
+			var reg_chk: Dictionary = ho._is_market_item_registerable(it)
+			if not bool(reg_chk["ok"]):
+				continue
+			if not ho._does_market_item_match_filter(it):
+				continue
+			var uid: String = str(it.get("uid", ""))
+			if uid != "":
+				ho.market_selected_uids[uid] = {"uid": uid, "is_stash": is_st}
+				if ho.market_selected_uid == "":
+					ho.market_selected_uid = uid
+					ho.market_selected_is_stash = is_st
+		if ho.market_selected_uids.size() >= rem_slots:
+			break
+	ho._refresh_market_register_ui()
+	if SoundManager:
+		SoundManager.play("menu_select" if not ho.market_selected_uids.is_empty() else "menu_move")
+
+static func _collect_valid_selected_market_entries(ho: Control) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for u_key in ho.market_selected_uids.keys():
+		var ent: Dictionary = ho.market_selected_uids[u_key]
+		var is_st: bool = bool(ent.get("is_stash", false))
+		var mgr: InventoryGrid = ho.stash_grid_mgr if is_st else ho.player_grid_mgr
+		if not mgr:
+			continue
+		var it: Dictionary = mgr.get_item_by_uid(str(u_key))
+		if it.is_empty():
+			continue
+		out.append({"uid": str(u_key), "is_stash": is_st, "mgr": mgr, "item": it})
+	if out.is_empty() and ho.market_selected_uid != "":
+		var s_mgr: InventoryGrid = ho.stash_grid_mgr if ho.market_selected_is_stash else ho.player_grid_mgr
+		if s_mgr:
+			var s_it: Dictionary = s_mgr.get_item_by_uid(ho.market_selected_uid)
+			if not s_it.is_empty():
+				out.append({"uid": ho.market_selected_uid, "is_stash": ho.market_selected_is_stash, "mgr": s_mgr, "item": s_it})
+	return out
+
 static func refresh_market_selection_preview(ho: Control) -> void:
 	if not ho.market_preview_lbl or not ho.market_confirm_btn:
 		return
-	var mgr: InventoryGrid = ho.stash_grid_mgr if ho.market_selected_is_stash else ho.player_grid_mgr
-	var item: Dictionary = mgr.get_item_by_uid(ho.market_selected_uid) if (mgr and ho.market_selected_uid != "") else {}
-	if item.is_empty():
-		var empty_txt: String = "2D 그리드에서 암시장에 등록할 아이템을 클릭하세요. (검색/카테고리 필터 지원 · 더블클릭 시 즉시 등록)"
+	var selected_entries: Array[Dictionary] = _collect_valid_selected_market_entries(ho)
+	if selected_entries.is_empty():
+		var empty_txt: String = "2D 그리드에서 등록할 아이템을 클릭(다중 선택)하세요. (검색/필터 지원 · 더블클릭 시 즉시 등록)"
 		if UiIconManager:
 			UiIconManager.set_label_icon(ho.market_preview_lbl, "tip", empty_txt, 14, 6, true)
 		else:
 			ho.market_preview_lbl.text = empty_txt
 		ho.market_preview_lbl.add_theme_color_override("font_color", Color(0.75, 0.82, 0.90))
+		if UiIconManager:
+			UiIconManager.set_button(ho.market_confirm_btn, "chart_up", "암시장 등록", 15)
+		else:
+			ho.market_confirm_btn.text = "암시장 등록"
 		ho.market_confirm_btn.disabled = true
 		return
 
+	if selected_entries.size() > 1:
+		var rem_slots: int = FleaMarket.get_remaining_listing_slots() if FleaMarket else 0
+		var max_slots: int = FleaMarket.MAX_PLAYER_LISTINGS if FleaMarket else 12
+		var user_rubles: int = int(GameManager.current_world_data.get("player", {}).get("rubles", 0)) if GameManager else 0
+		var valid_list: Array[Dictionary] = []
+		var total_ask: int = 0
+		var total_fee: int = 0
+		for ent in selected_entries:
+			var it: Dictionary = ent["item"]
+			var chk: Dictionary = ho._is_market_item_registerable(it)
+			if not bool(chk["ok"]):
+				continue
+			var it_id: String = str(it.get("id", ""))
+			var amt: int = maxi(1, int(it.get("amount", 1)))
+			var ref_p: int = FleaMarket.get_current_price(it_id) if FleaMarket else 100
+			var ask_u: int = maxi(10, int(round(float(ref_p) * ho.market_price_ratio)))
+			var fee_v: int = FleaMarket.calculate_listing_fee(it_id, amt, ask_u) if FleaMarket else 1
+			valid_list.append({"item_id": it_id, "amount": amt, "ask": ask_u * amt, "fee": fee_v})
+			total_ask += ask_u * amt
+			total_fee += fee_v
+		var reg_cap: int = mini(valid_list.size(), rem_slots)
+		var btn_lbl: String = "일괄 등록 (%d건)" % reg_cap if reg_cap > 0 else "암시장 등록"
+		if UiIconManager:
+			UiIconManager.set_button(ho.market_confirm_btn, "chart_up", btn_lbl, 15)
+		else:
+			ho.market_confirm_btn.text = btn_lbl
+		if rem_slots <= 0:
+			var full_txt: String = "선택 %d건  |  판매 슬롯(%d/%d)이 가득 찼습니다." % [selected_entries.size(), max_slots, max_slots]
+			if UiIconManager:
+				UiIconManager.set_label_icon(ho.market_preview_lbl, "warn", full_txt, 14, 6, true)
+			else:
+				ho.market_preview_lbl.text = full_txt
+			ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.48, 0.48))
+			ho.market_confirm_btn.disabled = true
+		elif valid_list.is_empty():
+			var inv_txt: String = "선택한 %d건 중 등록 가능한 아이템이 없습니다." % selected_entries.size()
+			if UiIconManager:
+				UiIconManager.set_label_icon(ho.market_preview_lbl, "warn", inv_txt, 14, 6, true)
+			else:
+				ho.market_preview_lbl.text = inv_txt
+			ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+			ho.market_confirm_btn.disabled = true
+		elif user_rubles < total_fee:
+			var fee_err: String = "일괄 선택 %d건 (등록 가능 %d건)  |  총 수수료 %d RUB 부족 (보유 %d)" % [selected_entries.size(), reg_cap, total_fee, user_rubles]
+			if UiIconManager:
+				UiIconManager.set_label_icon(ho.market_preview_lbl, "warn", fee_err, 14, 6, true)
+			else:
+				ho.market_preview_lbl.text = fee_err
+			ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+			ho.market_confirm_btn.disabled = true
+		else:
+			var batch_txt: String = "일괄 선택 %d건 (슬롯 등록 %d/%d건)\n총 희망가: %d RUB (x%.1f)  |  총 수수료: %d RUB  |  순이익: +%d RUB" % [
+				valid_list.size(), reg_cap, rem_slots, total_ask, ho.market_price_ratio, total_fee, total_ask - total_fee
+			]
+			if UiIconManager:
+				UiIconManager.set_label_icon(ho.market_preview_lbl, "box", batch_txt, 14, 6, true)
+			else:
+				ho.market_preview_lbl.text = batch_txt
+			ho.market_preview_lbl.add_theme_color_override("font_color", Color(0.45, 0.98, 0.72))
+			ho.market_confirm_btn.disabled = (reg_cap <= 0)
+		return
+
+	var single_ent: Dictionary = selected_entries[0]
+	var item: Dictionary = single_ent["item"]
+	var single_is_stash: bool = bool(single_ent["is_stash"])
 	var item_id: String = str(item.get("id", ""))
 	var amt: int = maxi(1, int(item.get("amount", 1)))
 	var data: Dictionary = ItemDatabase.get_item_data(item_id)
 	var disp_name: String = str(data.get("name", item_id))
+	if UiIconManager:
+		UiIconManager.set_button(ho.market_confirm_btn, "chart_up", "암시장 등록", 15)
+	else:
+		ho.market_confirm_btn.text = "암시장 등록"
 	var reg_chk: Dictionary = ho._is_market_item_registerable(item)
 	if not bool(reg_chk["ok"]):
 		var reason_raw: String = str(reg_chk["reason"])
@@ -623,11 +826,12 @@ static func refresh_market_selection_preview(ho: Control) -> void:
 	var fee_pct: int = int(round((FleaMarket.calculate_listing_fee_rate(item_id, ask_unit) if FleaMarket else 0.05) * 100.0))
 	var user_rubles: int = int(GameManager.current_world_data.get("player", {}).get("rubles", 0)) if GameManager else 0
 	var can_reg: bool = FleaMarket.can_register_more_listings() if FleaMarket else false
-	var src_tag: String = "창고" if ho.market_selected_is_stash else "배낭"
-	var src_icon: String = "stash" if ho.market_selected_is_stash else "backpack"
+	var max_slot_cnt: int = FleaMarket.MAX_PLAYER_LISTINGS if FleaMarket else 12
+	var src_tag: String = "창고" if single_is_stash else "배낭"
+	var src_icon: String = "stash" if single_is_stash else "backpack"
 
 	if not can_reg:
-		var full_txt: String = "[%s] %s x%d  |  판매 슬롯(3/3)이 가득 찼습니다." % [src_tag, disp_name, amt]
+		var full_txt: String = "[%s] %s x%d  |  판매 슬롯(%d/%d)이 가득 찼습니다." % [src_tag, disp_name, amt, max_slot_cnt, max_slot_cnt]
 		if UiIconManager:
 			UiIconManager.set_label_icon(ho.market_preview_lbl, "warn", full_txt, 14, 6, true)
 		else:
@@ -678,35 +882,86 @@ static func handle_market_grid_input(ho: Control, event: InputEvent, ctrl: Contr
 			ho.tooltip.hide()
 		ctrl.queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
 			var item: Dictionary = mgr.get_item_at(cx, cy)
 			if item.is_empty():
-				ho.market_selected_uid = ""
-				ho._refresh_market_register_ui()
+				if event.button_index == MOUSE_BUTTON_LEFT and not Input.is_key_pressed(KEY_SHIFT):
+					ho.market_selected_uids.clear()
+					ho.market_selected_uid = ""
+					ho._refresh_market_register_ui()
 				return
-			ho.market_selected_uid = str(item.get("uid", ""))
-			ho.market_selected_is_stash = is_stash
+			var uid: String = str(item.get("uid", ""))
+			var immediate_reg: bool = (event.button_index == MOUSE_BUTTON_LEFT and (event.double_click or Input.is_key_pressed(KEY_CTRL)))
+			if immediate_reg:
+				ho.market_selected_uids.clear()
+				ho.market_selected_uids[uid] = {"uid": uid, "is_stash": is_stash}
+				ho.market_selected_uid = uid
+				ho.market_selected_is_stash = is_stash
+				ho._refresh_market_register_ui()
+				ho._try_register_selected_market_item()
+				return
+			if ho.market_selected_uids.has(uid):
+				ho.market_selected_uids.erase(uid)
+				if ho.market_selected_uid == uid:
+					ho.market_selected_uid = ""
+			else:
+				ho.market_selected_uids[uid] = {"uid": uid, "is_stash": is_stash}
+				ho.market_selected_uid = uid
+				ho.market_selected_is_stash = is_stash
 			ho._refresh_market_register_ui()
 			if SoundManager: SoundManager.play("menu_move")
-			if event.double_click or Input.is_key_pressed(KEY_CTRL):
-				ho._try_register_selected_market_item()
 
 static func try_register_selected_market_item(ho: Control) -> void:
-	var mgr: InventoryGrid = ho.stash_grid_mgr if ho.market_selected_is_stash else ho.player_grid_mgr
-	var item: Dictionary = mgr.get_item_by_uid(ho.market_selected_uid) if (mgr and ho.market_selected_uid != "") else {}
-	if item.is_empty():
+	var selected_entries: Array[Dictionary] = _collect_valid_selected_market_entries(ho)
+	if selected_entries.is_empty() or not FleaMarket:
 		return
-	var reg_chk: Dictionary = ho._is_market_item_registerable(item)
-	if not bool(reg_chk["ok"]):
+	var registered_count: int = 0
+	var skipped_reason: String = ""
+	var touched_stash: bool = false
+	for ent in selected_entries:
+		if not FleaMarket.can_register_more_listings():
+			skipped_reason = "슬롯 한도(%d개) 도달" % FleaMarket.MAX_PLAYER_LISTINGS
+			break
+		var uid: String = str(ent["uid"])
+		var is_st: bool = bool(ent["is_stash"])
+		var mgr: InventoryGrid = ent["mgr"] as InventoryGrid
+		var item: Dictionary = ent["item"]
+		var reg_chk: Dictionary = ho._is_market_item_registerable(item)
+		if not bool(reg_chk["ok"]):
+			skipped_reason = str(reg_chk["reason"])
+			continue
+		var item_id: String = str(item.get("id", ""))
+		var amt: int = maxi(1, int(item.get("amount", 1)))
+		var ref_price: int = FleaMarket.get_current_price(item_id)
+		var ask_price: int = maxi(10, int(round(float(ref_price) * ho.market_price_ratio)))
+		var fee: int = FleaMarket.calculate_listing_fee(item_id, amt, ask_price)
+		var user_rubles: int = int(GameManager.current_world_data.get("player", {}).get("rubles", 0))
+		if user_rubles < fee:
+			skipped_reason = "[icon:warn] 등록 수수료(%d RUB)가 부족합니다." % fee
+			break
+		if FleaMarket.register_item(item_id, amt, ask_price, true, item):
+			GameManager.current_world_data["player"]["rubles"] -= fee
+			if mgr:
+				mgr.remove_item_by_uid(uid)
+			ho.market_selected_uids.erase(uid)
+			if is_st:
+				touched_stash = true
+			registered_count += 1
+	if registered_count > 0:
+		if selected_entries.size() == 1:
+			ho.market_selected_uid = ""
+		if touched_stash:
+			ho._refresh_stash_ui()
+		ho._update_money_label()
+		if SoundManager: SoundManager.play("menu_select")
+		if registered_count > 1 and EventBus.has_signal("event_logged"):
+			EventBus.event_logged.emit("[icon:chart_up] 암시장에 물품 %d건을 일괄 위탁 등록했습니다." % registered_count)
+		ho._refresh_market_ui()
+		ho._sync_save_data()
+	elif skipped_reason != "":
 		if EventBus.has_signal("event_logged"):
-			EventBus.event_logged.emit(str(reg_chk["reason"]))
+			EventBus.event_logged.emit(skipped_reason)
 		if SoundManager: SoundManager.play("hit_melee")
-		return
-	var item_id: String = str(item.get("id", ""))
-	var amt: int = maxi(1, int(item.get("amount", 1)))
-	var ref_price: int = FleaMarket.get_current_price(item_id) if FleaMarket else 100
-	var ask_price: int = maxi(10, int(round(float(ref_price) * ho.market_price_ratio)))
-	ho._register_market_item(ho.market_selected_uid, ho.market_selected_is_stash, item_id, amt, ask_price)
 
 static func buy_market_item(ho: Control, listing: Dictionary, total_price: int) -> void:
 	var user_rubles: int = int(GameManager.current_world_data.get("player", {}).get("rubles", 0))

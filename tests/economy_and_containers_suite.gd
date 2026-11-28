@@ -102,10 +102,19 @@ func _test_flea_market_and_elasticity() -> void:
 	_assert(absf(fee_rate_1x - 0.05) < 0.001, "Listing fee rate at 1.0x reference is 5%% (got %.3f)" % fee_rate_1x)
 	_assert(fee_rate_high > 0.25 and fee_rate_high <= 0.35 + 0.001, "Listing fee rate scales progressively up to 35%% (got %.3f)" % fee_rate_high)
 
-	_assert(FleaMarket.register_item("고철", 1, 400, true), "Player listing slot 1 succeeds")
-	_assert(FleaMarket.register_item("폐전선", 1, 600, true), "Player listing slot 2 succeeds")
-	_assert(FleaMarket.register_item("못", 1, 300, true), "Player listing slot 3 succeeds")
-	_assert(not FleaMarket.can_register_more_listings() and not FleaMarket.register_item("나무", 1, 300, true), "Player listing 4th slot is blocked (max 3)")
+	var slot_fill_ok := true
+	for s_idx in range(FleaMarket.MAX_PLAYER_LISTINGS):
+		if not FleaMarket.register_item("고철", 1, 400 + s_idx, true):
+			slot_fill_ok = false
+			break
+	_assert(slot_fill_ok and FleaMarket.player_listings.size() == 12, "Player can fill all 12 Flea Market listing slots")
+	_assert(not FleaMarket.can_register_more_listings() and not FleaMarket.register_item("나무", 1, 300, true), "Player listing 13th slot is blocked (max 12)")
+	FleaMarket.player_listings.clear()
+	var batch_res := FleaMarket.register_items_batch([
+		{"item_name": "고철", "count": 2, "price": 450, "upfront_fee_paid": true},
+		{"item_name": "폐전선", "count": 1, "price": 600, "upfront_fee_paid": true}
+	])
+	_assert(int(batch_res.get("registered", 0)) == 2 and FleaMarket.player_listings.size() == 2, "register_items_batch registers multiple items at once")
 	FleaMarket.player_listings.clear()
 
 	FleaMarket.supply_pressure.clear()

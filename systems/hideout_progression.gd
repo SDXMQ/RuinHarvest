@@ -490,7 +490,9 @@ static func collect_bulk_sell_candidates(mode: String, player_grid: InventoryGri
 			var cat := int(data.get("category", -1))
 			var itype := str(data.get("type", item.get("type", "")))
 			var include_item := false
-			if mode == "valuables":
+			if mode == "all":
+				include_item = true
+			elif mode == "valuables":
 				include_item = (cat == ItemDatabase.ItemCategory.MISC or cat == ItemDatabase.ItemCategory.MATERIAL)
 			elif mode == "non_gear":
 				var is_gear_or_weapon := (

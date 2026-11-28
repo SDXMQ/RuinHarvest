@@ -97,9 +97,10 @@ var trader_mode_tabs: TabContainer = null
 var sell_grids_scroll: ScrollContainer = null
 var trader_btn_valuables: Button = null
 var trader_btn_non_gear: Button = null
+var trader_btn_all: Button = null
 var market_grids_scroll: ScrollContainer = null
 
-# 암시장 등록 UI 상태 (좌/우 2단 분할 + 2D 그리드 + 검색/카테고리 필터)
+# 암시장 등록 UI 상태 (좌/우 2단 분할 + 2D 그리드 + 검색/카테고리 필터 + 다중 일괄 등록)
 var market_price_ratio: float = 1.0
 var market_slot_label: Label = null
 var market_search_text: String = ""
@@ -111,6 +112,9 @@ var hovered_market_player_cell: Vector2i = Vector2i(-1, -1)
 var hovered_market_stash_cell: Vector2i = Vector2i(-1, -1)
 var market_selected_uid: String = ""
 var market_selected_is_stash: bool = false
+var market_selected_uids: Dictionary = {} # uid -> {"uid": uid, "is_stash": bool}
+var market_btn_select_all: Button = null
+var market_btn_clear_sel: Button = null
 var market_filter_buttons: Dictionary = {}
 var market_ratio_buttons: Dictionary = {}
 var market_preview_lbl: Label = null
