@@ -210,6 +210,29 @@ func _scan_hostile_target() -> Node2D:
 				best_target = node
 	return best_target
 
+func compute_soft_separation(radius: float = 24.0, max_push: float = 54.0) -> Vector2:
+	if not is_inside_tree() or not get_tree():
+		return Vector2.ZERO
+	var push := Vector2.ZERO
+	var rad_sq := radius * radius
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node == self or not is_instance_valid(node):
+			continue
+		if node.get("hp") != null and float(node.get("hp")) <= 0.0:
+			continue
+		var diff: Vector2 = global_position - (node as Node2D).global_position
+		var dist_sq: float = diff.length_squared()
+		if dist_sq > 0.001 and dist_sq < rad_sq:
+			var dist: float = sqrt(dist_sq)
+			var ratio: float = (radius - dist) / radius
+			push += (diff / dist) * (max_push * ratio)
+		elif dist_sq <= 0.001:
+			var fallback_dir := Vector2.RIGHT.rotated(float(get_instance_id() % 360) * (PI / 180.0))
+			push += fallback_dir * (max_push * 0.5)
+	if push.length() > max_push:
+		push = push.normalized() * max_push
+	return push
+
 func _physics_process(delta: float) -> void:
 	if hp <= 0:
 		return
@@ -397,6 +420,7 @@ func _physics_process(delta: float) -> void:
 						var spd_mult = 1.12 if (enemy_type == EnemyType.NIGHT_STALKER and dist <= 110.0) else 1.0
 						velocity = steer_dir * (speed * spd_mult)
 					
+		velocity += compute_soft_separation()
 		move_and_slide()
 		
 		# 걷기 애니메이션 (몸 흔들림 + 부츠 교차 보행) 및 전술 시야(LoS/FoV) 가시성 마스킹

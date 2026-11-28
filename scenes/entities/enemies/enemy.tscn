@@ -16,6 +16,8 @@ shader_parameter/rim_strength = 0.24
 radius = 13.0
 
 [node name="Enemy" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
 script = ExtResource("1_enmy")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
