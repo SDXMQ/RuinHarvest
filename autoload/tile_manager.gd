@@ -6,6 +6,8 @@ extends Node
 
 const TILE_SIZE: int = 32
 var tileset: TileSet
+var _tile_collision_polygons: Dictionary = {} # Vector2i -> PackedVector2Array
+var _tile_occluder_polygons: Dictionary = {}  # Vector2i -> PackedVector2Array
 
 # 타일 아틀라스 좌표 매핑 (x, y)
 # 바닥 타일 (y=0)
@@ -138,6 +140,78 @@ func get_tileset() -> TileSet:
 		_generate_procedural_tileset()
 	return tileset
 
+func get_tile_collision_polygon(coords: Vector2i) -> PackedVector2Array:
+	if not tileset:
+		_generate_procedural_tileset()
+	if _tile_collision_polygons.has(coords):
+		return _tile_collision_polygons[coords]
+	return PackedVector2Array()
+
+func get_tile_occluder_polygon(coords: Vector2i) -> PackedVector2Array:
+	if not tileset:
+		_generate_procedural_tileset()
+	if _tile_occluder_polygons.has(coords):
+		return _tile_occluder_polygons[coords]
+	return PackedVector2Array()
+
+static func _make_ellipse_polygon(rx: float, ry: float, sides: int = 10) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(sides):
+		var ang: float = (TAU * float(i)) / float(sides)
+		pts.append(Vector2(cos(ang) * rx, sin(ang) * ry))
+	return pts
+
+static func _extract_alpha_hull_polygon(atlas_img: Image, coords: Vector2i, inset_px: float = 0.5) -> PackedVector2Array:
+	if atlas_img == null:
+		return PackedVector2Array()
+	var rx: int = coords.x * TILE_SIZE
+	var ry: int = coords.y * TILE_SIZE
+	if rx < 0 or ry < 0 or rx + TILE_SIZE > atlas_img.get_width() or ry + TILE_SIZE > atlas_img.get_height():
+		return PackedVector2Array()
+	var sub_img: Image = atlas_img.get_region(Rect2i(rx, ry, TILE_SIZE, TILE_SIZE))
+	if sub_img == null:
+		return PackedVector2Array()
+	var bm := BitMap.new()
+	bm.create_from_image_alpha(sub_img, 0.25)
+	var raw_polys: Array[PackedVector2Array] = bm.opaque_to_polygons(Rect2i(0, 0, TILE_SIZE, TILE_SIZE), 1.6)
+	var all_pts := PackedVector2Array()
+	var half: float = float(TILE_SIZE) * 0.5
+	for p_arr in raw_polys:
+		for pt in p_arr:
+			all_pts.append(pt - Vector2(half, half))
+	if all_pts.size() < 3:
+		return PackedVector2Array()
+	var hull: PackedVector2Array = Geometry2D.convex_hull(all_pts)
+	if hull.size() >= 2 and hull[0].distance_squared_to(hull[hull.size() - 1]) < 0.01:
+		hull.remove_at(hull.size() - 1)
+	if hull.size() < 3:
+		return PackedVector2Array()
+	if hull.size() > 12:
+		var reduced := PackedVector2Array()
+		var step: float = float(hull.size()) / 12.0
+		for i in range(12):
+			var idx: int = clampi(int(floor(float(i) * step)), 0, hull.size() - 1)
+			if reduced.is_empty() or reduced[reduced.size() - 1].distance_squared_to(hull[idx]) > 0.25:
+				reduced.append(hull[idx])
+		hull = reduced
+	if hull.size() < 3:
+		return PackedVector2Array()
+	var centroid := Vector2.ZERO
+	for pt in hull:
+		centroid += pt
+	centroid /= float(hull.size())
+	var final_pts := PackedVector2Array()
+	for pt in hull:
+		var delta_v: Vector2 = pt - centroid
+		var d_len: float = delta_v.length()
+		var p_adj: Vector2 = pt
+		if d_len > inset_px + 1.0:
+			p_adj = centroid + delta_v * ((d_len - inset_px) / d_len)
+		p_adj.x = clampf(p_adj.x, -half, half)
+		p_adj.y = clampf(p_adj.y, -half, half)
+		final_pts.append(p_adj)
+	return final_pts
+
 func _ready() -> void:
 	_generate_procedural_tileset()
 
@@ -227,6 +301,16 @@ func _generate_procedural_tileset() -> void:
 	tileset.add_source(source, 0)
 
 	# 오브젝트 타일 등록 및 충돌체/차폐체 설정
+	_tile_collision_polygons.clear()
+	_tile_occluder_polygons.clear()
+	var diffuse_img: Image = null
+	if texture is CanvasTexture:
+		var ct := texture as CanvasTexture
+		if ct.diffuse_texture != null:
+			diffuse_img = ct.diffuse_texture.get_image()
+	elif texture != null:
+		diffuse_img = texture.get_image()
+
 	var all_objects: Array[Vector2i] = [
 		OBJ_TREE, OBJ_ROCK, OBJ_WALL, OBJ_CRATE, OBJ_BARREL, OBJ_DEBRIS,
 		OBJ_DOOR_CLOSED, OBJ_DOOR_OPEN, OBJ_FRIDGE,
@@ -263,25 +347,39 @@ func _generate_procedural_tileset() -> void:
 			var has_collision = false
 			var col_poly = full_poly
 
-			if is_wall(coords) or is_door_closed(coords) or is_door_locked(coords) or coords == OBJ_CRATE or is_fridge(coords):
+			if is_wall(coords) or is_door_closed(coords) or is_door_locked(coords):
 				has_collision = true
 				col_poly = full_poly
+			elif coords == OBJ_CRATE or is_fridge(coords):
+				has_collision = true
+				var hull_crate: PackedVector2Array = _extract_alpha_hull_polygon(diffuse_img, coords, 1.0)
+				col_poly = hull_crate if hull_crate.size() >= 3 else full_poly
 			elif is_bed(coords) or is_desk(coords) or is_shelf(coords):
 				has_collision = true
-				col_poly = PackedVector2Array([
-					Vector2(-TILE_SIZE*0.42, -TILE_SIZE*0.42),
-					Vector2(TILE_SIZE*0.42, -TILE_SIZE*0.42),
-					Vector2(TILE_SIZE*0.42, TILE_SIZE*0.42),
-					Vector2(-TILE_SIZE*0.42, TILE_SIZE*0.42)
-				])
+				var hull_furn: PackedVector2Array = _extract_alpha_hull_polygon(diffuse_img, coords, 1.0)
+				if hull_furn.size() >= 3:
+					col_poly = hull_furn
+				else:
+					col_poly = PackedVector2Array([
+						Vector2(-TILE_SIZE*0.42, -TILE_SIZE*0.42),
+						Vector2(TILE_SIZE*0.42, -TILE_SIZE*0.42),
+						Vector2(TILE_SIZE*0.42, TILE_SIZE*0.42),
+						Vector2(-TILE_SIZE*0.42, TILE_SIZE*0.42)
+					])
 			elif coords in [OBJ_TREE, OBJ_ROCK, OBJ_BARREL, OBJ_DEBRIS]:
 				has_collision = true
-				col_poly = PackedVector2Array([
-					Vector2(-TILE_SIZE*0.4, -TILE_SIZE*0.4),
-					Vector2(TILE_SIZE*0.4, -TILE_SIZE*0.4),
-					Vector2(TILE_SIZE*0.4, TILE_SIZE*0.4),
-					Vector2(-TILE_SIZE*0.4, TILE_SIZE*0.4)
-				])
+				var hull_prop: PackedVector2Array = _extract_alpha_hull_polygon(diffuse_img, coords, 1.0)
+				if hull_prop.size() >= 3:
+					col_poly = hull_prop
+				elif coords in [OBJ_ROCK, OBJ_TREE, OBJ_BARREL]:
+					col_poly = _make_ellipse_polygon(TILE_SIZE * 0.36, TILE_SIZE * 0.34, 10)
+				else:
+					col_poly = PackedVector2Array([
+						Vector2(-TILE_SIZE*0.4, -TILE_SIZE*0.4),
+						Vector2(TILE_SIZE*0.4, -TILE_SIZE*0.4),
+						Vector2(TILE_SIZE*0.4, TILE_SIZE*0.4),
+						Vector2(-TILE_SIZE*0.4, TILE_SIZE*0.4)
+					])
 			elif is_window(coords) or is_fence(coords):
 				# 창문과 울타리는 이동을 막음
 				has_collision = true
@@ -291,13 +389,23 @@ func _generate_procedural_tileset() -> void:
 			if has_collision:
 				tile_data.add_collision_polygon(0)
 				tile_data.set_collision_polygon_points(0, 0, col_poly)
+				_tile_collision_polygons[coords] = col_poly
 
-			# 빛 차폐(Occluder) 등록 (빛을 막는 벽, 닫힌/잠긴 문, 상자, 바위, 냉장고, 높은 선반장 등)
+			# 빛 차폐(Occluder) 등록 (벽·문은 사각형 이음새 유지, 바위·상자·가구는 텍스처 윤곽 기반 차폐)
 			# 창문, 깨진 창문, 울타리, 게이트, 열린 문, 낮은 가구(침대/책상)는 빛을 통과시킴!
-			if is_wall(coords) or is_door_closed(coords) or is_door_locked(coords) or coords in [OBJ_CRATE, OBJ_ROCK] or is_fridge(coords) or is_shelf(coords):
+			if is_wall(coords) or is_door_closed(coords) or is_door_locked(coords):
 				var occluder = OccluderPolygon2D.new()
 				occluder.polygon = full_poly
 				tile_data.set_occluder(0, occluder)
+				_tile_occluder_polygons[coords] = full_poly
+			elif coords in [OBJ_CRATE, OBJ_ROCK] or is_fridge(coords) or is_shelf(coords):
+				var occ_poly: PackedVector2Array = _extract_alpha_hull_polygon(diffuse_img, coords, 1.5)
+				if occ_poly.size() < 3:
+					occ_poly = _make_ellipse_polygon(TILE_SIZE * 0.35, TILE_SIZE * 0.33, 10) if coords == OBJ_ROCK else col_poly
+				var occluder = OccluderPolygon2D.new()
+				occluder.polygon = occ_poly
+				tile_data.set_occluder(0, occluder)
+				_tile_occluder_polygons[coords] = occ_poly
 
 			# OBJ_TREE 대체 타일(alt=1): ObjectLayer에서는 투명 처리하되 충돌체는 100% 보존하여 FoliageFxLayer 바람 셰이더와 이중 렌더링 방지
 			if coords == OBJ_TREE:
