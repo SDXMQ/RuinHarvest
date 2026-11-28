@@ -82,6 +82,7 @@ func run_all() -> void:
 	await _test_sandbox_f1_guard_and_font_fallbacks()
 	await _test_issue4_play_feedback_regressions()
 	await _test_issue5_minor_fixes_regressions()
+	await _test_issue6_features_regressions()
 	await _test_permadeath_returns_to_main_menu()
 
 	_cleanup_temp_saves()
@@ -1054,6 +1055,144 @@ func _test_issue5_minor_fixes_regressions() -> void:
 	mw.queue_free()
 	GameManager.reset_raid_map_fog()
 	_assert(not GameManager.is_world_pos_explored(Vector2(100.0, 100.0)), "Issue#5 #10: reset_raid_map_fog clears explored cells")
+	await get_tree().process_frame
+
+# ------------------------------------------------------------
+# 10B. GitHub Issue #6 (26-11-23 minor fixes) Regressions
+# ------------------------------------------------------------
+func _test_issue6_features_regressions() -> void:
+	print("-- [P0 Test 9B] GitHub Issue #6 Features (All 9 Stages) --")
+	var root: Window = get_tree().get_root()
+
+	# Stage 1: Rock / prop non-square sprite-fitted collision & occluder polygon
+	var ts: TileSet = TileManager.get_tileset()
+	var atlas_src: TileSetAtlasSource = ts.get_source(0) as TileSetAtlasSource
+	var rock_td: TileData = atlas_src.get_tile_data(TileManager.OBJ_ROCK, 0) if atlas_src else null
+	var rock_col: PackedVector2Array = rock_td.get_collision_polygon_points(0, 0) if (rock_td and rock_td.get_collision_polygons_count(0) > 0) else PackedVector2Array()
+	var rock_occ: OccluderPolygon2D = rock_td.get_occluder_polygon(0, 0) if rock_td else null
+	var is_non_square: bool = rock_col.size() >= 4 and not rock_col[0].is_equal_approx(Vector2(-16.0, -16.0))
+	_assert(is_non_square and rock_occ != null and rock_occ.polygon.size() >= 4, "Issue#6 Stage1: OBJ_ROCK uses sprite-fitted non-square collision & occluder polygon")
+
+	# Stage 2: Player/Enemy physics layer separation & soft separation
+	var p_inst: CharacterBody2D = (load("res://scenes/entities/player/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	var e_scene_6: PackedScene = load("res://scenes/entities/enemies/enemy.tscn") as PackedScene
+	var e1: CharacterBody2D = e_scene_6.instantiate() as CharacterBody2D
+	var e2: CharacterBody2D = e_scene_6.instantiate() as CharacterBody2D
+	var b_inst: Node2D = (load("res://scenes/entities/projectiles/bullet.tscn") as PackedScene).instantiate() as Node2D
+	e1.position = Vector2(100.0, 100.0)
+	e2.position = Vector2(108.0, 100.0)
+	root.add_child(p_inst)
+	root.add_child(e1)
+	root.add_child(e2)
+	root.add_child(b_inst)
+	await get_tree().process_frame
+	var sep_vec: Vector2 = e1.compute_soft_separation(24.0, 54.0)
+	_assert(p_inst.collision_layer == 2 and p_inst.collision_mask == 1 and e1.collision_layer == 4 and e1.collision_mask == 1 and int(b_inst.get("collision_mask")) == 7, "Issue#6 Stage2: Player(2/1), Enemy(4/1), Bullet(mask=7) layers avoid character blocking")
+	_assert(sep_vec.x < -1.0, "Issue#6 Stage2: Enemy.compute_soft_separation() pushes overlapping enemies gently apart")
+	p_inst.queue_free()
+	e1.queue_free()
+	e2.queue_free()
+	b_inst.queue_free()
+	await get_tree().process_frame
+
+	# Stage 3: FleaMarket 12 slots & batch listing
+	_assert(FleaMarket.MAX_PLAYER_LISTINGS == 12, "Issue#6 Stage3: FleaMarket.MAX_PLAYER_LISTINGS == 12")
+	var saved_listings: Array = FleaMarket.player_listings.duplicate(true)
+	FleaMarket.player_listings.clear()
+	var batch_res: Dictionary = FleaMarket.register_items_batch([
+		{"item_name": "붕대", "count": 1, "price": 500},
+		{"item_name": "고철", "count": 2, "price": 800},
+		{"item_name": "생수", "count": 1, "price": 400},
+		{"item_name": "못", "count": 3, "price": 600}
+	])
+	_assert(int(batch_res.get("registered", 0)) == 4 and FleaMarket.player_listings.size() == 4, "Issue#6 Stage3: FleaMarket.register_items_batch registers >3 bulk listings cleanly")
+	FleaMarket.player_listings = saved_listings
+
+	# Stage 4: Distinct procedural SFX keys
+	var sfx_ok: bool = true
+	for k in ["footstep_sprint", "footstep_crouch", "door_open", "door_close", "window_break", "manhole_open", "repair_hammer", "car_engine_start", "car_crash", "car_horn"]:
+		if SoundManager.get_sound(k) == null:
+			sfx_ok = false
+			break
+	_assert(sfx_ok, "Issue#6 Stage4: SoundManager generates all new distinct procedural SFX keys")
+
+	# Stage 5: Rusted abandoned car overlay
+	var car_inst: StaticBody2D = (load("res://scenes/world/objects/car.tscn") as PackedScene).instantiate() as StaticBody2D
+	car_inst.position = Vector2(320.0, 240.0)
+	root.add_child(car_inst)
+	await get_tree().process_frame
+	var r_spots: Array = car_inst.get("_rust_spots")
+	_assert(r_spots is Array and r_spots.size() >= 4, "Issue#6 Stage5: Abandoned car generates deterministic rust overlay spots")
+	car_inst.queue_free()
+	await get_tree().process_frame
+
+	# Stage 6: Character appearance sanitization & customization panel
+	var app_bad: Dictionary = GameManager.sanitize_appearance({"gender": "invalid", "skin_idx": 99, "hair_style": -2, "hair_color": 99, "outfit_color": 3})
+	var app_fem: Dictionary = GameManager.sanitize_appearance({"gender": "female", "skin_idx": 2, "hair_style": 3, "hair_color": 2, "outfit_color": 1})
+	_assert(String(app_bad.get("gender", "")) == "male" and int(app_bad.get("skin_idx", -1)) == GameManager.APPEARANCE_SKIN_TONES.size() - 1 and String(app_fem.get("gender", "")) == "female", "Issue#6 Stage6: GameManager.sanitize_appearance clamps and preserves male/female presets")
+	var cust_script: Script = load("res://scenes/ui/character_customizer_panel.gd") as Script
+	var cust_panel: Control = cust_script.new() as Control
+	root.add_child(cust_panel)
+	await get_tree().process_frame
+	cust_panel.call("set_appearance", app_fem)
+	var got_app: Dictionary = cust_panel.call("get_appearance") as Dictionary
+	_assert(String(got_app.get("gender", "")) == "female", "Issue#6 Stage6: CharacterCustomizerPanel reflects and preserves customizer appearance")
+	cust_panel.queue_free()
+	await get_tree().process_frame
+
+	# Stage 7: Manhole -> Underground Sewer Interior generation
+	var sewer_data: Dictionary = BuildingInterior.generate_interior("sewer", 12345)
+	_assert(bool(sewer_data.get("is_sewer", false)) and int(sewer_data.get("width", 0)) == 28 and (sewer_data.get("furnitures", []) as Array).size() >= 4, "Issue#6 Stage7: BuildingInterior.generate_interior('sewer') builds 28-wide sewer dungeon with loot containers")
+
+	# Stage 8: DrivableCar, fuel item, refuel, repair & roadkill damage
+	var dcar_script: Script = load("res://scenes/world/objects/drivable_car.gd") as Script
+	var fuel_item: Dictionary = ItemDatabase.get_item_data("연료통")
+	_assert(not fuel_item.is_empty() and is_equal_approx(float(dcar_script.call("compute_roadkill_damage", 50.0)), 0.0) and float(dcar_script.call("compute_roadkill_damage", 260.0)) >= 80.0, "Issue#6 Stage8: Fuel canister registered and DrivableCar.compute_roadkill_damage scales with speed")
+	var dcar: CharacterBody2D = dcar_script.new() as CharacterBody2D
+	dcar.position = Vector2(200.0, 200.0)
+	root.add_child(dcar)
+	await get_tree().process_frame
+	dcar.set("fuel", 40.0)
+	dcar.set("hp", 120.0)
+	var added_f: float = float(dcar.call("refuel", 40.0))
+	var added_h: float = float(dcar.call("repair_hull", 50.0))
+	var hl_state: bool = bool(dcar.call("toggle_headlights"))
+	var dummy_p: CharacterBody2D = (load("res://scenes/entities/player/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	root.add_child(dummy_p)
+	await get_tree().process_frame
+	var boarded: bool = bool(dcar.call("try_board", dummy_p))
+	_assert(boarded and dummy_p.get("active_vehicle") == dcar and is_equal_approx(added_f, 40.0) and is_equal_approx(added_h, 50.0) and hl_state, "Issue#6 Stage8: DrivableCar supports boarding, refuel(+40), repair(+50), and headlights")
+	dcar.call("dismount")
+	_assert(dcar.get("driver") == null and dummy_p.get("active_vehicle") == null, "Issue#6 Stage8: DrivableCar.dismount clears active_vehicle cleanly")
+	dcar.queue_free()
+	dummy_p.queue_free()
+	await get_tree().process_frame
+
+	# Stage 9: Shelter Defense (3-day cadence, repair, upgrades, interior map)
+	var dw_data: Dictionary = _make_test_world_data("normal")
+	dw_data["current_day"] = 1
+	dw_data["player"]["rubles"] = 50000
+	var d_pgrid := InventoryGrid.new()
+	d_pgrid.grid_width = 6
+	d_pgrid.grid_height = 5
+	root.add_child(d_pgrid)
+	d_pgrid.auto_add_item("나무", 10)
+	d_pgrid.auto_add_item("못", 10)
+	d_pgrid.auto_add_item("고철", 10)
+	d_pgrid.auto_add_item("폐전선", 6)
+	_assert(not HideoutProgression.is_shelter_raid_due(dw_data) and HideoutProgression.get_days_until_next_raid(dw_data) == 2, "Issue#6 Stage9: Day 1 is not raid-due (D-2 remaining)")
+	dw_data["current_day"] = 3
+	_assert(HideoutProgression.is_shelter_raid_due(dw_data), "Issue#6 Stage9: Day 3 triggers shelter raid due state")
+	var up_bar: Dictionary = HideoutProgression.try_upgrade_defense("barricade", dw_data, d_pgrid, null)
+	var up_trp: Dictionary = HideoutProgression.try_upgrade_defense("security_traps", dw_data, d_pgrid, null)
+	_assert(bool(up_bar.get("ok", false)) and bool(up_trp.get("ok", false)) and is_equal_approx(HideoutProgression.get_shelter_max_integrity(dw_data), 130.0), "Issue#6 Stage9: Defense upgrades raise max_integrity to 130 and unlock security traps")
+	var pen_res: Dictionary = HideoutProgression.apply_unattended_raid_penalty(dw_data)
+	_assert(float(pen_res.get("damage", 0.0)) > 0.0 and not HideoutProgression.is_shelter_raid_due(dw_data), "Issue#6 Stage9: Unattended raid penalty damages integrity and resets 3-day cooldown")
+	var rep_res: Dictionary = HideoutProgression.try_repair_shelter(dw_data, d_pgrid, null)
+	_assert(bool(rep_res.get("ok", false)) and is_equal_approx(float(dw_data["hideout"]["shelter_defense"]["integrity"]), 130.0), "Issue#6 Stage9: try_repair_shelter restores shelter integrity back to max")
+	var def_map: Dictionary = BuildingInterior.generate_interior("shelter_defense", 777, {"trap_level": 1, "trap_count": 2})
+	_assert(bool(def_map.get("is_shelter_defense", false)) and (def_map.get("trap_zones", []) as Array).size() == 2 and (def_map.get("breach_spawns", []) as Array).size() == 4, "Issue#6 Stage9: BuildingInterior.generate_interior('shelter_defense') builds 4 breach lanes and 2 trap zones")
+	d_pgrid.queue_free()
 	await get_tree().process_frame
 
 # ------------------------------------------------------------
