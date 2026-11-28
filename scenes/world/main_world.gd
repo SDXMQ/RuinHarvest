@@ -1263,7 +1263,7 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 		EventBus.event_logged.emit("[icon:door] 문을 닫았습니다.")
 		if player and player.has_method("show_floating_text"):
 			player.show_floating_text("문 닫힘", Color(0.95, 0.78, 0.35), 0.75)
-		if SoundManager: SoundManager.play("door_open")
+		if SoundManager: SoundManager.play("door_close")
 		return
 	elif TileManager.is_window(type): # OBJ_WINDOW / _V
 		if chunk_manager and chunk_manager.object_layer:
@@ -1331,6 +1331,15 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 				inv.add_item(it_id, item["amount"], w_custom)
 			container_inventories[tile_pos] = inv
 			
+		if SoundManager:
+			if type == Vector2i(5, 1):
+				SoundManager.play("car_trunk_open")
+			elif TileManager.is_fridge(type):
+				SoundManager.play("fridge_open")
+			elif type == Vector2i(9, 2):
+				SoundManager.play("corpse_search")
+			else:
+				SoundManager.play("crate_open")
 		_open_loot_window(inv, loot_title)
 
 

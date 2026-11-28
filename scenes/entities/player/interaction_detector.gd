@@ -82,14 +82,14 @@ func _update_interaction(delta: float) -> void:
 				
 			if rem <= 0:
 				closest_ground_item.queue_free()
-				if SoundManager: SoundManager.play("menu_select")
+				if SoundManager: SoundManager.play("pickup")
 				EventBus.event_logged.emit("[icon:loot] %s x%d 획득!" % [idata.get("name", closest_ground_item.item_id), orig_amt])
 			else:
 				var picked = orig_amt - rem
 				closest_ground_item.amount = rem
 				closest_ground_item.update_visuals()
 				if picked > 0:
-					if SoundManager: SoundManager.play("menu_select")
+					if SoundManager: SoundManager.play("pickup")
 					EventBus.event_logged.emit("[icon:loot] %s x%d 획득! (바닥에 %d개 남음)" % [idata.get("name", closest_ground_item.item_id), picked, rem])
 				else:
 					EventBus.event_logged.emit("[icon:warn] 가방 공간이 부족합니다.")

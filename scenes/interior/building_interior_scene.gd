@@ -810,7 +810,7 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 		EventBus.noise_created.emit(world_pos, 100.0, "door")
 		if player and player.has_method("show_floating_text"):
 			player.show_floating_text("문 열림" if was_closed else "문 닫힘", Color(0.45, 0.95, 0.65) if was_closed else Color(0.95, 0.78, 0.35), 0.75)
-		if SoundManager: SoundManager.play("door_open")
+		if SoundManager: SoundManager.play("door_open" if was_closed else "door_close")
 		return
 
 	if container_inventories.has(tile_pos):
@@ -819,6 +819,8 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 		var title = String(container_titles.get(tile_pos, fallback_title))
 		if inv and inv.has_meta("custom_title"):
 			title = String(inv.get_meta("custom_title"))
+		if SoundManager:
+			SoundManager.play("fridge_open" if TileManager.is_fridge(type) else "crate_open")
 		_open_loot_window(inv, title)
 
 func _exit_interior() -> void:

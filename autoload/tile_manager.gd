@@ -943,7 +943,7 @@ func break_window_at(
 		if log_msg != "":
 			EventBus.event_logged.emit(log_msg)
 	if SoundManager:
-		SoundManager.play("hit_melee")
+		SoundManager.play("window_break")
 	var cur_scene: Node = layer.get_tree().current_scene if (layer.is_inside_tree() and layer.get_tree()) else null
 	var ps = cur_scene.get_node_or_null("ParticleSystem") if cur_scene else null
 	if ps and spark_count > 0:

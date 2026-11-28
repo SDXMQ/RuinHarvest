@@ -541,11 +541,22 @@ func _use_quickslot_item(slot_kind: String) -> void:
 func _play_surface_footstep() -> void:
 	if not SoundManager:
 		return
+	if is_crouching:
+		SoundManager.play("footstep_crouch", 0.55)
+		return
+	if is_sprinting:
+		SoundManager.play("footstep_sprint", 1.12)
+		if EventBus.has_signal("noise_created"):
+			EventBus.noise_created.emit(global_position, 140.0, "footstep")
+		return
 	var sfx = "footstep_grass"
 	var chunk_mgr = get_node_or_null("/root/MainWorld/ChunkManager")
-	if chunk_mgr and chunk_mgr.ground_layer:
-		var t_pos = chunk_mgr.ground_layer.local_to_map(global_position)
-		var atlas = chunk_mgr.ground_layer.get_cell_atlas_coords(t_pos)
+	var g_layer: TileMapLayer = chunk_mgr.ground_layer if (chunk_mgr and chunk_mgr.ground_layer) else null
+	if g_layer == null and get_tree() and get_tree().current_scene:
+		g_layer = get_tree().current_scene.get_node_or_null("TileMapLayer") as TileMapLayer
+	if g_layer:
+		var t_pos = g_layer.local_to_map(global_position)
+		var atlas = g_layer.get_cell_atlas_coords(t_pos)
 		if TileManager.is_road_asphalt(atlas) or TileManager.is_sidewalk_tile(atlas):
 			sfx = "footstep_concrete"
 		elif atlas == TileManager.TILE_FLOOR_WOOD:
@@ -555,8 +566,6 @@ func _play_surface_footstep() -> void:
 		elif atlas == Vector2i(7, 2):
 			sfx = "footstep_water"
 	SoundManager.play(sfx)
-	if is_sprinting and EventBus.has_signal("noise_created"):
-		EventBus.noise_created.emit(global_position, 140.0, "footstep")
 
 func show_floating_text(text: String, color: Color = Color(1.0, 0.9, 0.4), duration: float = 0.8) -> void:
 	var vis = player_visuals if player_visuals else get_node_or_null("Visuals")
@@ -637,7 +646,8 @@ func _handle_movement(delta: float) -> void:
 			
 	if input_vector != Vector2.ZERO:
 		velocity = velocity.move_toward(input_vector * target_speed, acceleration * delta)
-		if randf() < (0.08 if is_sprinting else 0.045):
+		var step_prob: float = 0.09 if is_sprinting else (0.028 if is_crouching else 0.048)
+		if randf() < step_prob:
 			_play_surface_footstep()
 	else:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
