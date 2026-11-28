@@ -289,6 +289,9 @@ func _ready() -> void:
 		if info.has("return_pos"):
 			spawn_pos = info["return_pos"]
 		GameManager.current_world_data.erase("current_interior")
+	elif GameManager and GameManager.current_world_data.has("return_world_pos"):
+		spawn_pos = GameManager.current_world_data["return_world_pos"]
+		GameManager.current_world_data.erase("return_world_pos")
 	else:
 		# 첫 레이드 출격 시 맵 중심 안전지대 주변 (300~600px) 랜덤 스폰
 		spawn_pos = _get_random_spawn_pos()
@@ -1143,6 +1146,16 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 	var loot_title = ""
 	var slots = 8
 	
+	if type == TileManager.INTERACT_MANHOLE:
+		if player and not player.is_channeling:
+			if SoundManager: SoundManager.play("manhole_open")
+			EventBus.noise_created.emit(world_pos, 130.0, "manhole")
+			var cap_tile: Vector2i = tile_pos
+			player.start_channeling(1.2, "맨홀 뚜껑 개방", func():
+				_enter_manhole_sewer(cap_tile)
+			)
+		return
+
 	if type == Vector2i(3, 1): # Crate
 		table_name = "crate"
 		loot_title = "파밍 상자"
@@ -1342,6 +1355,41 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 				SoundManager.play("crate_open")
 		_open_loot_window(inv, loot_title)
 
+
+func _enter_manhole_sewer(manhole_tile: Vector2i) -> void:
+	if not GameManager:
+		return
+	if not GameManager.current_world_data.has("player") or not (GameManager.current_world_data["player"] is Dictionary):
+		GameManager.current_world_data["player"] = {}
+	GameManager.current_world_data["player"]["inventory"] = get_backpack_items()
+	if player and not player.equipment.is_empty():
+		GameManager.current_world_data["player"]["equipment"] = player.equipment.duplicate(true)
+	GameManager.current_world_data["raid_time_remaining"] = raid_time_remaining
+	if player:
+		GameManager.current_world_data["player_stats"] = {
+			"hp": player.hp,
+			"stamina": player.stamina,
+			"hunger": player.hunger,
+			"thirst": player.thirst,
+			"is_bleeding": player.is_bleeding,
+			"is_fractured": player.is_fractured,
+			"is_infected": player.is_infected,
+			"painkiller_timer": player.painkiller_timer,
+			"painkiller_damage_reduction": player.painkiller_damage_reduction,
+			"flashlight_enabled": player.flashlight_enabled
+		}
+	var ret_pos: Vector2 = player.global_position if player else Vector2(manhole_tile) * 32.0 + Vector2(16.0, 16.0)
+	var sewer_seed: int = int(abs(manhole_tile.x * 73856093 ^ manhole_tile.y * 19349663)) + 17
+	GameManager.current_world_data["current_interior"] = {
+		"type": "sewer",
+		"seed": sewer_seed,
+		"return_pos": ret_pos,
+		"entry_kind": "manhole"
+	}
+	if TransitionManager:
+		TransitionManager.change_scene("res://scenes/interior/building_interior_scene.tscn", "fade", 0.35)
+	elif get_tree():
+		get_tree().change_scene_to_file("res://scenes/interior/building_interior_scene.tscn")
 
 func _open_inventory_window(target_inv: Inventory = null, title: String = "") -> void:
 	if is_instance_valid(current_inventory_window): return

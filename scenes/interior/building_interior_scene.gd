@@ -113,6 +113,7 @@ func _ready() -> void:
 		"store": {"icon": "shop", "text": "상점 내부"},
 		"hospital": {"icon": "hospital", "text": "폐병원 내부"},
 		"military": {"icon": "military", "text": "군사시설 내부"},
+		"sewer": {"icon": "skull", "text": "지하 하수구 구역"},
 	}
 	if building_title_label:
 		var t_cfg: Dictionary = type_info.get(b_type, {"icon": "building", "text": "버려진 건물 내부"})
@@ -307,7 +308,7 @@ func _render_interior(b_type: String = "house") -> void:
 	var floor_tile := TileManager.TILE_FLOOR_WOOD
 	if b_type in ["hospital", "store", "shop"]:
 		floor_tile = TileManager.TILE_FLOOR_TILE
-	elif b_type == "military":
+	elif b_type in ["military", "sewer"]:
 		floor_tile = TileManager.TILE_CONCRETE
 
 	var wall_grid := []
@@ -358,6 +359,8 @@ func _render_interior(b_type: String = "house") -> void:
 					wall_grid[y * w + x] = true
 				elif t == 4:
 					object_layer.set_cell(pos, 0, TileManager.OBJ_LIGHT_SWITCH)
+				elif t == 5:
+					floor_layer.set_cell(pos, 0, TileManager.TILE_WATER)
 
 	# 가구 타일 배치 (벽면을 등지고 실내를 향하도록 4방향 회전)
 	for f_info in building_data.get("furnitures", []):
@@ -366,7 +369,7 @@ func _render_interior(b_type: String = "house") -> void:
 		var f_tile := TileManager.OBJ_SHELF
 		if f_type == "냉장고":
 			f_tile = TileManager.OBJ_FRIDGE
-		elif f_type == "무기함":
+		elif f_type in ["무기함", "밀수품 상자", "하수구 공구함"]:
 			f_tile = TileManager.OBJ_CRATE
 		elif f_type == "금고":
 			f_tile = TileManager.OBJ_DESK
@@ -412,6 +415,12 @@ func _spawn_emergency_lights(b_type: String = "house") -> void:
 		room_col = Color(0.56, 0.96, 0.90)
 	elif b_type == "military":
 		room_col = Color(1.0, 0.34, 0.24)
+	elif b_type == "sewer":
+		room_col = Color(0.32, 0.86, 0.74)
+		var mod := CanvasModulate.new()
+		mod.name = "SewerDarkness"
+		mod.color = Color(0.28, 0.34, 0.36)
+		add_child(mod)
 
 	var light_specs := [
 		{
@@ -787,7 +796,10 @@ func _on_interact_prompt(can_interact: bool, text: String) -> void:
 		var check_pos = player.global_position + Vector2.RIGHT.rotated(player.rotation) * 32.0
 		var t_pos = object_layer.local_to_map(check_pos)
 		if t_pos == exit_tile_pos:
-			final_text = "[icon:door_exit] [E] 건물 밖으로 나가기"
+			if bool(building_data.get("is_sewer", false)):
+				final_text = "[icon:door_exit] [E] 사다리 타고 지상으로 복귀"
+			else:
+				final_text = "[icon:door_exit] [E] 건물 밖으로 나가기"
 	RaidSceneHelper.update_interact_prompt(interact_prompt, current_inventory_window == null, can_interact, final_text)
 
 func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2i) -> void:
@@ -824,7 +836,8 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 		_open_loot_window(inv, title)
 
 func _exit_interior() -> void:
-	if SoundManager: SoundManager.play("menu_select")
+	if SoundManager:
+		SoundManager.play("manhole_open" if bool(building_data.get("is_sewer", false)) else "menu_select")
 	if GameManager:
 		if not GameManager.current_world_data.has("player"):
 			GameManager.current_world_data["player"] = {}

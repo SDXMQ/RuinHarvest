@@ -36,6 +36,19 @@ const FURNITURE_LOOT_TABLES = {
 		{"id": "금시계", "chance": 0.4}, {"id": "은반지", "chance": 0.5},
 		{"id": "CPU", "chance": 0.3}, {"id": "그래픽카드", "chance": 0.1},
 		{"id": "암호화된 SSD", "chance": 0.15}
+	],
+	"밀수품 상자": [
+		{"id": "금시계", "chance": 0.45}, {"id": "은반지", "chance": 0.55},
+		{"id": "보안 키카드", "chance": 0.18}, {"id": "무기고 열쇠", "chance": 0.22},
+		{"id": "암호화된 SSD", "chance": 0.25}, {"id": "그래픽카드", "chance": 0.12},
+		{"id": "MP5_리시버", "chance": 0.24}, {"id": "AK_리시버", "chance": 0.18},
+		{"id": "소음기", "chance": 0.20}, {"id": "5.56mm", "chance": 0.45, "amount": 25}
+	],
+	"하수구 공구함": [
+		{"id": "기계 부품", "chance": 0.70}, {"id": "라디오 부품", "chance": 0.50},
+		{"id": "비상용 배터리", "chance": 0.55}, {"id": "고철", "chance": 0.75, "amount": 2},
+		{"id": "폐전선", "chance": 0.65, "amount": 2}, {"id": "못", "chance": 0.65, "amount": 3},
+		{"id": "CPU", "chance": 0.28}, {"id": "장거리 무전기", "chance": 0.20}
 	]
 }
 
@@ -59,13 +72,101 @@ const BUILDING_LAYOUTS = {
 		"title": "군사 시설 격납고",
 		"furnitures": ["무기함", "무기함", "금고", "선반"],
 		"zombie_count": [1, 2]
+	},
+	"sewer": {
+		"title": "지하 하수구 구역",
+		"furnitures": ["밀수품 상자", "하수구 공구함", "무기함", "하수구 공구함", "금고", "밀수품 상자"],
+		"zombie_count": [2, 3]
 	}
 }
 
+static func _roll_furniture_loot(f_type: String, rng: RandomNumberGenerator) -> Array:
+	var loot: Array = []
+	var pool: Array = FURNITURE_LOOT_TABLES.get(f_type, [])
+	for entry in pool:
+		if rng.randf() < float(entry["chance"]):
+			loot.append({"id": String(entry["id"]), "amount": int(entry.get("amount", 1))})
+	if loot.is_empty() and pool.size() > 0:
+		var g_entry: Dictionary = pool[rng.randi() % pool.size()]
+		loot.append({"id": String(g_entry["id"]), "amount": int(g_entry.get("amount", 1))})
+	return loot
+
+static func _generate_sewer_interior(rng: RandomNumberGenerator) -> Dictionary:
+	var width: int = 28
+	var height: int = 20
+	# 0: 벽, 1: 콘크리트 바닥, 2: 지상 복귀 사다리 출구, 4: 배전 스위치, 5: 하수구 물(통행 가능)
+	var tiles: Array = []
+	tiles.resize(width * height)
+	for i in range(width * height):
+		tiles[i] = 1
+	for x in range(width):
+		tiles[x] = 0
+		tiles[(height - 1) * width + x] = 0
+	for y in range(height):
+		tiles[y * width] = 0
+		tiles[y * width + (width - 1)] = 0
+	# 중앙 동서 배수로 (물 타일 5), x=7..8 / x=19..20 다리 제외
+	for y in range(9, 11):
+		for x in range(1, width - 1):
+			if (x >= 7 and x <= 8) or (x >= 19 and x <= 20):
+				continue
+			tiles[y * width + x] = 5
+	# 북쪽 3개 배수실 격벽 및 출입 통로
+	for y in range(1, 7):
+		tiles[y * width + 10] = 0
+		tiles[y * width + 18] = 0
+	for x in range(1, width - 1):
+		if not (x in [4, 5, 13, 14, 22, 23]):
+			tiles[6 * width + x] = 0
+	# 남동쪽 밀수 창고 격벽
+	for y in range(13, height - 1):
+		tiles[y * width + 15] = 0
+	for x in range(15, width - 1):
+		if not (x in [20, 21]):
+			tiles[13 * width + x] = 0
+
+	var exit_door_pos := Vector2i(3, height - 1)
+	tiles[exit_door_pos.y * width + exit_door_pos.x] = 2
+	var switch_pos := Vector2i(5, height - 2)
+	tiles[switch_pos.y * width + switch_pos.x] = 4
+
+	var furn_positions: Array[Vector2i] = [
+		Vector2i(2, 2), Vector2i(14, 2), Vector2i(24, 2),
+		Vector2i(17, 16), Vector2i(25, 16), Vector2i(12, 16)
+	]
+	var f_types: Array = BUILDING_LAYOUTS["sewer"]["furnitures"]
+	var furnitures: Array = []
+	for idx in range(mini(furn_positions.size(), f_types.size())):
+		var ft := String(f_types[idx])
+		furnitures.append({
+			"type": ft,
+			"pos": furn_positions[idx],
+			"loot": _roll_furniture_loot(ft, rng)
+		})
+
+	var enemies: Array = [
+		{"pos": Vector2i(14, 4), "type": 0},
+		{"pos": Vector2i(23, 3), "type": 1},
+		{"pos": Vector2i(23, 16), "type": 6}
+	]
+	return {
+		"title": BUILDING_LAYOUTS["sewer"]["title"],
+		"is_sewer": true,
+		"width": width,
+		"height": height,
+		"tiles": tiles,
+		"exit_pos": exit_door_pos,
+		"switch_pos": switch_pos,
+		"furnitures": furnitures,
+		"enemies": enemies
+	}
+
 static func generate_interior(b_type: String, seed_val: int) -> Dictionary:
-	var layout = BUILDING_LAYOUTS.get(b_type, BUILDING_LAYOUTS["house"])
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_val
+	if b_type == "sewer":
+		return _generate_sewer_interior(rng)
+	var layout = BUILDING_LAYOUTS.get(b_type, BUILDING_LAYOUTS["house"])
 	
 	var width = 24
 	var height = 18

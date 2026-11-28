@@ -88,6 +88,7 @@ const INTERACT_CAR = Vector2i(5, 1)
 const INTERACT_AIRDROP = Vector2i(7, 2)
 const INTERACT_OBJECTIVE = Vector2i(8, 2)
 const INTERACT_CORPSE_BOX = Vector2i(9, 2)
+const INTERACT_MANHOLE = Vector2i(6, 4)
 
 # 비트마스크 방향 & 가구 회전 상수
 const DIR_N: int = 1

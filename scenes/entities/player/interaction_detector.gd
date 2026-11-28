@@ -169,6 +169,22 @@ func _update_interaction(delta: float) -> void:
 			prompt_text = resolved_prompt
 			interactable_tile_pos = t_pos
 			interactable_type = tile_coords
+
+	# 도로 맨홀(DECO_MANHOLE) 지하 하수구 진입 감지
+	if not found_entity and not can_interact and chunk_manager and chunk_manager.deco_shadow_layer:
+		var deco_l: TileMapLayer = chunk_manager.deco_shadow_layer
+		var under_t := deco_l.local_to_map(player.global_position)
+		var fwd_t := deco_l.local_to_map(check_pos)
+		var mh_tile := Vector2i(-1, -1)
+		if deco_l.get_cell_atlas_coords(under_t) == TileManager.DECO_MANHOLE:
+			mh_tile = under_t
+		elif deco_l.get_cell_atlas_coords(fwd_t) == TileManager.DECO_MANHOLE:
+			mh_tile = fwd_t
+		if mh_tile != Vector2i(-1, -1):
+			can_interact = true
+			prompt_text = "[E] 맨홀 뚜껑 열기 (지하 하수구 진입)"
+			interactable_tile_pos = mh_tile
+			interactable_type = TileManager.INTERACT_MANHOLE
 	
 	# 창문 넘어가기 홀드 처리
 	if can_interact and TileManager.is_window_broken(interactable_type):
