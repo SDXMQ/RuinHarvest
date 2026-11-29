@@ -7,6 +7,7 @@ enum ExtractionType { DEFAULT = 0, VEHICLE = 1, BUNKER = 2 }
 @export var zone_name: String = "탈출 지점 A"
 @export var extract_time: float = 7.0
 @export var required_rubles: int = 3000
+@export var custom_extract_only: bool = false
 
 var current_timer: float = 0.0
 var player_inside: bool = false
@@ -15,6 +16,7 @@ var pulse_timer: float = 0.0
 
 signal extract_progress(current: float, max_time: float)
 signal extract_cancelled
+signal custom_extracted
 
 var _primary_spr: Sprite2D = null
 var _barricade_l: Sprite2D = null
@@ -189,6 +191,9 @@ func _trigger_extraction() -> void:
 			return
 				
 	EventBus.extraction_started.emit(zone_name, extract_time)
+	if custom_extract_only:
+		custom_extracted.emit()
+		return
 	if GameManager:
 		var items_to_keep = []
 		var main_world = get_tree().current_scene if (get_tree() and get_tree().current_scene) else get_node_or_null("/root/MainWorld")

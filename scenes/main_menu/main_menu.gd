@@ -39,7 +39,16 @@ func _ready() -> void:
 		$Subtitle.text = I18nManager.t("game_subtitle")
 		start_button.text = I18nManager.t("new_game")
 		load_button.text = I18nManager.t("load_game")
+		if tutorial_button:
+			tutorial_button.text = I18nManager.t("tutorial_btn")
+		if patch_notes_button:
+			patch_notes_button.text = I18nManager.t("patch_notes_btn")
 		quit_button.text = I18nManager.t("quit")
+	if tutorial_button and GameSettings and not GameSettings.tutorial_completed:
+		var has_saves: bool = SaveManager != null and not SaveManager.get_save_files().is_empty()
+		if not has_saves:
+			tutorial_button.text = "%s (추천)" % tutorial_button.text
+			tutorial_button.modulate = Color(1.0, 0.94, 0.72, 1.0)
 	_refresh_version_footer()
 	if DisplayServer.get_name() != "headless" and GameSettings and GameSettings.last_seen_patch_version != VersionUtils.get_app_version():
 		call_deferred("_on_patch_notes_pressed")
