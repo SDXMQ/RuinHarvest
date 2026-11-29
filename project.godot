@@ -43,6 +43,7 @@ gdscript/warnings/unused_signal=false
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/resizable=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

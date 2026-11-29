@@ -23,37 +23,53 @@ var _version_buttons: Array[Button] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	z_index = 20
 	_notes = PatchNotesDataScript.get_local_patch_notes()
 	_build_ui()
 	_rebuild_version_list()
 	select_version(0)
+	if not resized.is_connected(_update_panel_size):
+		resized.connect(_update_panel_size)
+	_update_panel_size.call_deferred()
 	if DisplayServer.get_name() != "headless":
 		fetch_github_releases()
 
+func _update_panel_size() -> void:
+	if not is_instance_valid(_panel):
+		return
+	var vp_size := size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		vp_size = get_viewport_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		vp_size = Vector2(1280.0, 720.0)
+	var pw: float = clampf(vp_size.x - 40.0, 360.0, 780.0)
+	var ph: float = clampf(vp_size.y - 40.0, 300.0, 520.0)
+	_panel.custom_minimum_size = Vector2(pw, ph)
+	_panel.reset_size()
+
 func _build_ui() -> void:
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.02, 0.03, 0.04, 0.80)
 	add_child(dim)
 
+	var center := CenterContainer.new()
+	center.name = "CenterContainer"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
 	_panel = PanelContainer.new()
 	_panel.name = "PatchNotesPanel"
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	var vp_size := get_viewport_rect().size
-	if vp_size.x <= 0.0:
-		vp_size = Vector2(1280.0, 720.0)
-	var pw: float = minf(780.0, vp_size.x - 40.0)
-	var ph: float = minf(520.0, vp_size.y - 40.0)
-	_panel.offset_left = -pw * 0.5
-	_panel.offset_top = -ph * 0.5
-	_panel.offset_right = pw * 0.5
-	_panel.offset_bottom = ph * 0.5
 	if PixelAssetManager:
 		var sb := PixelAssetManager.get_pixel_stylebox("panel", 14.0, 12.0, 14.0, 12.0, 4)
 		if sb != null:
 			_panel.add_theme_stylebox_override("panel", sb)
-	add_child(_panel)
+	center.add_child(_panel)
+	_update_panel_size()
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 10)

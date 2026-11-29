@@ -664,22 +664,24 @@ func _show_completion_overlay() -> void:
 		return
 	completion_overlay = Control.new()
 	completion_overlay.name = "TutorialCompletionOverlay"
-	completion_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	completion_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	completion_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	ui.add_child(completion_overlay)
 
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.02, 0.03, 0.05, 0.72)
 	completion_overlay.add_child(dim)
 
+	var center := CenterContainer.new()
+	center.name = "CenterContainer"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	completion_overlay.add_child(center)
+
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -210.0
-	panel.offset_top = -120.0
-	panel.offset_right = 210.0
-	panel.offset_bottom = 120.0
-	completion_overlay.add_child(panel)
+	panel.custom_minimum_size = Vector2(420.0, 240.0)
+	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)

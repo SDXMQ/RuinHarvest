@@ -151,17 +151,19 @@ func _open_legacy_backups_dialog() -> void:
 	if SoundManager: SoundManager.play("menu_select")
 	var overlay := ColorRect.new()
 	overlay.name = "LegacyBackupOverlay"
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.color = Color(0.02, 0.03, 0.04, 0.80)
 	add_child(overlay)
 
+	var center := CenterContainer.new()
+	center.name = "CenterContainer"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -260.0
-	panel.offset_top = -190.0
-	panel.offset_right = 260.0
-	panel.offset_bottom = 190.0
-	overlay.add_child(panel)
+	panel.custom_minimum_size = Vector2(520.0, 380.0)
+	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)

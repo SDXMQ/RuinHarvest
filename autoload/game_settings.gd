@@ -365,8 +365,10 @@ func _ready() -> void:
 	var had_saved_settings := FileAccess.file_exists(SETTINGS_FILE_PATH)
 	load_settings()
 	apply_audio_settings()
-	if DisplayServer.get_name() != "headless" and (had_saved_settings or fullscreen or integer_scaling):
-		apply_display_settings.call_deferred()
+	if DisplayServer.get_name() != "headless":
+		_ensure_window_resizable.call_deferred()
+		if fullscreen or integer_scaling or (had_saved_settings and resolution_index != 1):
+			apply_display_settings.call_deferred()
 
 func _input(event: InputEvent) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -378,8 +380,20 @@ func _input(event: InputEvent) -> void:
 			if get_viewport():
 				get_viewport().set_input_as_handled()
 
+func _ensure_window_resizable() -> void:
+	if get_tree() and get_tree().root:
+		get_tree().root.unresizable = false
+		get_tree().root.min_size = Vector2i(640, 360)
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
+
 func toggle_fullscreen() -> void:
-	fullscreen = not fullscreen
+	if DisplayServer.get_name() != "headless":
+		var cur_mode := DisplayServer.window_get_mode()
+		var cur_fs := (cur_mode == DisplayServer.WINDOW_MODE_FULLSCREEN or cur_mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		fullscreen = not cur_fs
+	else:
+		fullscreen = not fullscreen
 	apply_display_settings()
 	save_settings()
 
@@ -431,17 +445,32 @@ func apply_display_settings() -> void:
 	var res: Vector2i = get_current_resolution()
 	if get_tree() and get_tree().root:
 		get_tree().root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if integer_scaling else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+	_ensure_window_resizable()
 	if DisplayServer.get_name() == "headless":
 		return
 	if fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
+		var prev_mode := DisplayServer.window_get_mode()
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		DisplayServer.window_set_size(res)
-		# 화면 중앙 정렬
-		var screen_size: Vector2i = DisplayServer.screen_get_size()
-		var diff: Vector2i = screen_size - res
-		DisplayServer.window_set_position(Vector2i(maxi(0, int(float(diff.x) / 2.0)), maxi(0, int(float(diff.y) / 2.0))))
+		_apply_windowed_rect(res)
+		if prev_mode != DisplayServer.WINDOW_MODE_WINDOWED:
+			_apply_windowed_rect.call_deferred(res)
+
+func _apply_windowed_rect(res: Vector2i) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var scr: int = DisplayServer.window_get_current_screen()
+	var usable: Rect2i = DisplayServer.screen_get_usable_rect(scr)
+	if usable.size.x <= 0 or usable.size.y <= 0:
+		usable = Rect2i(Vector2i.ZERO, DisplayServer.screen_get_size(scr))
+	DisplayServer.window_set_size(res)
+	var min_top_margin: int = 30 if (usable.size.y - res.y) >= 30 else 0
+	var cx: int = usable.position.x + maxi(0, int(float(usable.size.x - res.x) * 0.5))
+	var cy: int = usable.position.y + maxi(min_top_margin, int(float(usable.size.y - res.y) * 0.5))
+	DisplayServer.window_set_position(Vector2i(cx, cy))
 
 func ensure_audio_buses() -> void:
 	if AudioServer.get_bus_index("BGM") == -1:
@@ -508,9 +537,9 @@ func load_settings() -> void:
 		var json := JSON.new()
 		if json.parse(content) == OK and json.data is Dictionary:
 			var d: Dictionary = json.data
-			resolution_index = d.get("resolution_index", resolution_index)
-			fullscreen = d.get("fullscreen", fullscreen)
-			integer_scaling = d.get("integer_scaling", integer_scaling)
+			resolution_index = clampi(int(d.get("resolution_index", resolution_index)), 0, RESOLUTION_OPTIONS.size() - 1)
+			fullscreen = bool(d.get("fullscreen", fullscreen))
+			integer_scaling = bool(d.get("integer_scaling", integer_scaling))
 			vsync = d.get("vsync", vsync)
 			master_volume = d.get("master_volume", master_volume)
 			sfx_volume = d.get("sfx_volume", sfx_volume)

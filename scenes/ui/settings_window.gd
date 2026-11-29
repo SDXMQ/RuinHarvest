@@ -33,10 +33,12 @@ const PatchNotesWindowScript = preload("res://scenes/ui/patch_notes_window.gd")
 
 func _ready() -> void:
 	# 초기화
-	var win_mode := DisplayServer.window_get_mode()
-	var is_fs := (win_mode == DisplayServer.WINDOW_MODE_FULLSCREEN or win_mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
-	if GameSettings and GameSettings.fullscreen:
-		is_fs = true
+	var is_fs: bool = GameSettings.fullscreen if GameSettings else false
+	if DisplayServer.get_name() != "headless":
+		var win_mode := DisplayServer.window_get_mode()
+		is_fs = (win_mode == DisplayServer.WINDOW_MODE_FULLSCREEN or win_mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		if GameSettings:
+			GameSettings.fullscreen = is_fs
 	fullscreen_btn.button_pressed = is_fs
 	
 	resolution_opt.clear()
@@ -50,8 +52,10 @@ func _ready() -> void:
 		elif res == Vector2i(2560, 1440):
 			suffix = " (2x 정수 배율)"
 		resolution_opt.add_item("%d x %d%s" % [res.x, res.y, suffix])
-		if (GameSettings and GameSettings.resolution_index == i) or DisplayServer.window_get_size() == res:
+		if GameSettings == null and DisplayServer.window_get_size() == res:
 			resolution_opt.selected = i
+	if GameSettings:
+		resolution_opt.selected = clampi(GameSettings.resolution_index, 0, resolutions.size() - 1)
 
 	var video_vbox: VBoxContainer = get_node_or_null("Panel/VBox/TabContainer/비디오/VBox") as VBoxContainer
 	if video_vbox:
@@ -63,6 +67,14 @@ func _ready() -> void:
 		integer_scale_btn.button_pressed = is_int_scale
 		integer_scale_btn.toggled.connect(_on_integer_scale_toggled)
 		video_vbox.add_child(integer_scale_btn)
+		if Engine.is_embedded_in_editor():
+			var embed_lbl := Label.new()
+			embed_lbl.name = "EmbeddedHintLabel"
+			embed_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			embed_lbl.text = "에디터 내장 실행 모드에서는 창 크기 변경이 제한됩니다. 상단 창 분리 또는 독립 실행 시 자유롭게 크기 변경 가능합니다."
+			embed_lbl.add_theme_font_size_override("font_size", 11)
+			embed_lbl.add_theme_color_override("font_color", Color(0.88, 0.80, 0.55))
+			video_vbox.add_child(embed_lbl)
 			
 	# 로그 개수 슬라이더 초기화
 	if GameSettings:
@@ -203,9 +215,15 @@ func _on_resolution_selected(index: int) -> void:
 	var res: Vector2i = resolutions[index]
 	if GameSettings:
 		GameSettings.resolution_index = index
+		if GameSettings.fullscreen:
+			GameSettings.fullscreen = false
+			if fullscreen_btn:
+				fullscreen_btn.set_pressed_no_signal(false)
 		GameSettings.apply_display_settings()
 		GameSettings.save_settings()
 	elif DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
 		DisplayServer.window_set_size(res)
 
 func _update_audio_labels() -> void:

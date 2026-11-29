@@ -1521,6 +1521,17 @@ func _test_v201_features_regressions() -> void:
 	var root := get_tree().root
 	var orig_win_size := root.size
 
+	var v201_settings_existed: bool = FileAccess.file_exists(GameSettings.SETTINGS_FILE_PATH) if GameSettings else false
+	var v201_prev_settings_raw: String = ""
+	if v201_settings_existed:
+		var rf_v201 := FileAccess.open(GameSettings.SETTINGS_FILE_PATH, FileAccess.READ)
+		if rf_v201:
+			v201_prev_settings_raw = rf_v201.get_as_text()
+			rf_v201.close()
+
+	var saved_fullscreen: bool = GameSettings.fullscreen if GameSettings else false
+	var saved_res_idx: int = GameSettings.resolution_index if GameSettings else 1
+	var saved_int_scale: bool = GameSettings.integer_scaling if GameSettings else false
 	var saved_auto_upd: bool = GameSettings.auto_update_enabled if GameSettings else true
 	var saved_pinned: String = GameSettings.pinned_version_tag if GameSettings else ""
 	var saved_seen_patch: String = GameSettings.last_seen_patch_version if GameSettings else ""
@@ -1616,6 +1627,88 @@ func _test_v201_features_regressions() -> void:
 	await get_tree().process_frame
 	_assert(GameSettings.last_seen_patch_version == "2.0.1", "Closing PatchNotesWindow marks GameSettings.last_seen_patch_version = '2.0.1'")
 
+	# 3B. Modal Centering & Dynamic Resize (PatchNotesWindow / VersionManagerWindow under MainMenu)
+	root.size = Vector2i(1280, 720)
+	await get_tree().process_frame
+	var modal_mm := main_menu_scene.instantiate() as Control
+	root.add_child(modal_mm)
+	await get_tree().process_frame
+	modal_mm.call("_on_patch_notes_pressed")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var mm_pn := modal_mm.get_node_or_null("PatchNotesWindow") as Control
+	var mm_pn_panel := modal_mm.get_node_or_null("PatchNotesWindow/CenterContainer/PatchNotesPanel") as Control
+	var pn_center_1280_ok := false
+	var vp1 := Vector2.ZERO
+	if mm_pn and mm_pn_panel:
+		vp1 = mm_pn.get_viewport_rect().size
+		var r1280 := mm_pn_panel.get_global_rect()
+		pn_center_1280_ok = (
+			vp1.x > 0.0 and vp1.y > 0.0
+			and mm_pn.size.x >= vp1.x - 1.0 and mm_pn.size.y >= vp1.y - 1.0
+			and Rect2(Vector2.ZERO, vp1).encloses(r1280)
+			and r1280.get_center().distance_to(vp1 * 0.5) <= 2.0
+		)
+	root.size = Vector2i(1024, 600)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var pn_center_1024_ok := false
+	if mm_pn and mm_pn_panel:
+		var vp2 := mm_pn.get_viewport_rect().size
+		var r1024 := mm_pn_panel.get_global_rect()
+		pn_center_1024_ok = (
+			vp2.x > 0.0 and vp2.y > 0.0
+			and mm_pn.size.x >= vp2.x - 1.0 and mm_pn.size.y >= vp2.y - 1.0
+			and Rect2(Vector2.ZERO, vp2).encloses(r1024)
+			and r1024.get_center().distance_to(vp2 * 0.5) <= 2.0
+		)
+	_assert(pn_center_1280_ok and pn_center_1024_ok, "PatchNotesWindow stays centered and inside viewport at 1280x720 and after dynamic resize to 1024x600")
+
+	modal_mm.call("_on_open_version_manager_requested")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var mm_vm := modal_mm.get_node_or_null("VersionManagerWindow") as Control
+	var mm_vm_panel := modal_mm.get_node_or_null("VersionManagerWindow/CenterContainer/VersionManagerPanel") as Control
+	var vm_center_ok := false
+	if mm_vm and mm_vm_panel:
+		var vp_vm := mm_vm.get_viewport_rect().size
+		var rvm := mm_vm_panel.get_global_rect()
+		vm_center_ok = (
+			vp_vm.x > 0.0 and vp_vm.y > 0.0
+			and mm_vm.size.x >= vp_vm.x - 1.0 and mm_vm.size.y >= vp_vm.y - 1.0
+			and Rect2(Vector2.ZERO, vp_vm).encloses(rvm)
+			and rvm.get_center().distance_to(vp_vm * 0.5) <= 2.0
+		)
+	_assert(vm_center_ok, "VersionManagerWindow stays centered and inside viewport under MainMenu (1024x600)")
+	if mm_vm and mm_vm.has_method("_on_close_pressed"):
+		mm_vm.call("_on_close_pressed")
+	if mm_pn and mm_pn.has_method("_on_close_pressed"):
+		mm_pn.call("_on_close_pressed")
+	modal_mm.queue_free()
+	root.size = orig_win_size
+	await get_tree().process_frame
+
+	# 3C. Display Resizability & Resolution Selection From Fullscreen
+	_assert(bool(ProjectSettings.get_setting("display/window/size/resizable", true)), "ProjectSettings display/window/size/resizable is true")
+	GameSettings.fullscreen = true
+	GameSettings.resolution_index = 1
+	var sett_scene: PackedScene = load("res://scenes/ui/settings_window.tscn") as PackedScene
+	var sett_win := sett_scene.instantiate() as Control
+	root.add_child(sett_win)
+	await get_tree().process_frame
+	sett_win.call("_on_resolution_selected", 2)
+	await get_tree().process_frame
+	var fs_btn := sett_win.get("fullscreen_btn") as CheckButton
+	_assert(
+		not GameSettings.fullscreen
+		and fs_btn != null and not fs_btn.button_pressed
+		and GameSettings.resolution_index == 2
+		and not root.unresizable,
+		"Selecting resolution exits fullscreen, updates dropdown/resolution_index=2, and keeps root window resizable"
+	)
+	sett_win.queue_free()
+	await get_tree().process_frame
+
 	# 4. Legacy Version Retention, Pinning & Save Auto-Backup
 	var UpdHelper = load("res://systems/self_updater_helper.gd")
 	var ps1_upd: String = UpdHelper.build_apply_update_ps1(1234, "C:\\Game\\RuinHarvest", "C:\\Temp\\upd.zip", "RuinHarvest.zip", "v2.0.1", "2.0.1", "C:\\Temp\\upd.ps1", "v2.0.0")
@@ -1685,11 +1778,20 @@ func _test_v201_features_regressions() -> void:
 
 	# Restore user's GameSettings & clean test backups
 	if GameSettings:
+		GameSettings.fullscreen = saved_fullscreen
+		GameSettings.resolution_index = saved_res_idx
+		GameSettings.integer_scaling = saved_int_scale
 		GameSettings.auto_update_enabled = saved_auto_upd
 		GameSettings.pinned_version_tag = saved_pinned
 		GameSettings.last_seen_patch_version = saved_seen_patch
 		GameSettings.tutorial_completed = saved_tut_done
-		GameSettings.save_settings()
+		if v201_settings_existed:
+			var wf_v201 := FileAccess.open(GameSettings.SETTINGS_FILE_PATH, FileAccess.WRITE)
+			if wf_v201:
+				wf_v201.store_string(v201_prev_settings_raw)
+				wf_v201.close()
+		elif FileAccess.file_exists(GameSettings.SETTINGS_FILE_PATH):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.SETTINGS_FILE_PATH))
 	GameManager.current_world_data = {}
 	GameManager.current_save_slot = ""
 
