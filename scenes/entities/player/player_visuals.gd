@@ -300,8 +300,10 @@ func _sync_pixel_layers() -> void:
 		_torso_spr.region_rect = _cell_rect(0, 1)
 		_torso_spr.modulate = base_outfit
 	_arms_spr.modulate = base_outfit if vest_id == "" else Color.WHITE
+	var eq_helmet_id := String(equip_dict.get("helmet", {}).get("id", ""))
+	var wears_full_helmet: bool = eq_helmet_id != "" and not eq_helmet_id.contains("방독")
 	var skin_tint: Color = GameManager.APPEARANCE_SKIN_TONES[skin_idx].lerp(Color.WHITE, 0.35)
-	_head_spr.modulate = skin_tint if String(equip_dict.get("helmet", {}).get("id", "")) == "" else Color.WHITE
+	_head_spr.modulate = skin_tint if not wears_full_helmet else Color.WHITE
 
 	# 4. 팔 & 모듈형 무기/부착물 레이어
 	for ws in [_wep_stock, _wep_mag, _wep_grip, _wep_barrel, _wep_muzzle, _wep_receiver, _wep_rail, _wep_optic, _wep_muzzle_flash]:
@@ -490,6 +492,7 @@ func _sync_pixel_layers() -> void:
 	if nvg_on:
 		_nvg_spr.region_rect = _cell_rect(4, 2)
 	if _hair_overlay:
+		_hair_overlay.z_index = 5 if wears_full_helmet else 6
 		_hair_overlay.queue_redraw()
 
 func _on_hair_overlay_draw() -> void:
@@ -502,7 +505,8 @@ func _on_hair_overlay_draw() -> void:
 	var equip_dict: Dictionary = {}
 	if player and player.has_node("WeaponHandler"):
 		equip_dict = player.get_node("WeaponHandler").equipment
-	var has_helmet: bool = String(equip_dict.get("helmet", {}).get("id", "")) != ""
+	var h_eq_id: String = String(equip_dict.get("helmet", {}).get("id", ""))
+	var has_helmet: bool = h_eq_id != "" and not h_eq_id.contains("방독")
 	if has_helmet:
 		if hair_style == 1:
 			_hair_overlay.draw_rect(Rect2(-9.0, -5.0, 4.0, 10.0), h_col, true)

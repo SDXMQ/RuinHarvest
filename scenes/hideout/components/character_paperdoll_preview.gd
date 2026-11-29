@@ -183,17 +183,20 @@ func _draw() -> void:
 
 	# 5. 머리 & 커스터마이징 헤어 / 헬멧 / 방독면
 	var head_rect := Rect2(ox + 4.3 * px, oy + 1.0 * px, 5.4 * px, 5.2 * px)
-	# 장발/단발/포니테일 뒷머리 (헬멧 착용 시에도 아래로 살짝 노출)
+	var is_gasmask: bool = "방독" in helmet_id
+	var is_full_helmet: bool = (not helmet_eq.is_empty()) and (not is_gasmask)
+	# 장발/단발/포니테일 뒷머리 (헬멧 착용 시에도 옆/아래로 살짝 노출)
 	if hair_style == 1:
 		draw_rect(Rect2(ox + 3.7 * px, oy + 1.4 * px, 6.6 * px, 6.4 * px), hair_col.darkened(0.12), true)
 	elif hair_style == 2:
-		draw_rect(Rect2(ox + 5.7 * px, oy + 4.8 * px, 2.6 * px, 3.5 * px), hair_col.darkened(0.10), true)
+		draw_rect(Rect2(ox + 9.3 * px, oy + 2.2 * px, 1.5 * px, 3.6 * px), hair_col.darkened(0.10), true)
+		draw_rect(Rect2(ox + 9.9 * px, oy + 4.4 * px, 1.3 * px, 2.5 * px), hair_col.darkened(0.14), true)
 	elif hair_style == 3:
 		draw_rect(Rect2(ox + 3.9 * px, oy + 1.5 * px, 6.2 * px, 4.6 * px), hair_col.darkened(0.12), true)
 
 	draw_rect(head_rect, skin_col, true)
-	# 머리카락 (헬멧 미착용 시 앞머리/윗머리 스타일)
-	if helmet_eq.is_empty():
+	# 머리카락 (풀 헬멧 미착용 시 앞머리/윗머리 스타일 유지 — 방독면 착용 시에도 정수리 헤어 유지)
+	if not is_full_helmet:
 		match hair_style:
 			0: # 짧은 머리
 				draw_rect(Rect2(ox + 4.3 * px, oy + 0.7 * px, 5.4 * px, 1.6 * px), hair_col, true)
