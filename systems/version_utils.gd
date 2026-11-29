@@ -2,7 +2,24 @@
 class_name VersionUtils
 extends RefCounted
 
-## SemVer 버전 파싱 및 원격 릴리스 대소 비교 유틸리티
+## SemVer 버전 파싱, 중앙 앱 버전 조회 및 원격 릴리스 대소 비교 유틸리티
+
+const FALLBACK_APP_VERSION: String = "2.0.1"
+
+
+static func get_app_version() -> String:
+	var raw: String = String(ProjectSettings.get_setting("application/config/version", FALLBACK_APP_VERSION)).strip_edges()
+	var norm: String = normalize_version(raw)
+	return norm if norm != "" else FALLBACK_APP_VERSION
+
+
+static func get_version_tag() -> String:
+	return "v" + get_app_version()
+
+
+static func get_build_footer_text(pinned_tag: String = "") -> String:
+	var suffix: String = "  //  LEGACY LOCK (%s)" % pinned_tag if pinned_tag.strip_edges() != "" else ""
+	return "BUILD %s  //  GODOT 4.7 FORWARD+  //  TACTICAL UI SYSTEM%s" % [get_version_tag(), suffix]
 
 
 static func normalize_version(ver_str: String) -> String:

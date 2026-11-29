@@ -346,6 +346,12 @@ var particles_quality: int = 2 # 0: 끄기, 1: 30%, 2: 70%, 3: 100%
 var max_event_logs: int = 3 # 왼쪽 HUD 이벤트 로그 최대 표시 개수
 var movement_mode: int = 0 # 0: 기본 이동 (화면 상하좌우 WASD), 1: 시선 기준 이동 (마우스 방향 WASD)
 
+# 버전·업데이트·패치노트·튜토리얼 상태
+var auto_update_enabled: bool = true
+var pinned_version_tag: String = ""
+var last_seen_patch_version: String = ""
+var tutorial_completed: bool = false
+
 # 셰이더 설정
 var enable_post_process: bool = true
 var vignette_intensity: float = 0.6
@@ -478,6 +484,10 @@ func save_settings() -> void:
 		"particles_quality": particles_quality,
 		"max_event_logs": max_event_logs,
 		"movement_mode": movement_mode,
+		"auto_update_enabled": auto_update_enabled,
+		"pinned_version_tag": pinned_version_tag,
+		"last_seen_patch_version": last_seen_patch_version,
+		"tutorial_completed": tutorial_completed,
 		"enable_post_process": enable_post_process,
 		"vignette_intensity": vignette_intensity,
 		"bloom_intensity": bloom_intensity,
@@ -511,6 +521,10 @@ func load_settings() -> void:
 			particles_quality = d.get("particles_quality", particles_quality)
 			max_event_logs = d.get("max_event_logs", max_event_logs)
 			movement_mode = clampi(int(d.get("movement_mode", movement_mode)), 0, 1)
+			auto_update_enabled = bool(d.get("auto_update_enabled", auto_update_enabled))
+			pinned_version_tag = String(d.get("pinned_version_tag", pinned_version_tag)).strip_edges()
+			last_seen_patch_version = String(d.get("last_seen_patch_version", last_seen_patch_version)).strip_edges()
+			tutorial_completed = bool(d.get("tutorial_completed", tutorial_completed))
 			enable_post_process = d.get("enable_post_process", enable_post_process)
 			vignette_intensity = d.get("vignette_intensity", vignette_intensity)
 			bloom_intensity = d.get("bloom_intensity", bloom_intensity)

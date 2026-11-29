@@ -29,6 +29,13 @@ func _ready() -> void:
 		start_button.text = I18nManager.t("new_game")
 		load_button.text = I18nManager.t("load_game")
 		quit_button.text = I18nManager.t("quit")
+	_refresh_version_footer()
+
+func _refresh_version_footer() -> void:
+	var footer_lbl := get_node_or_null("FooterLabel") as Label
+	if footer_lbl:
+		var pinned := GameSettings.pinned_version_tag if GameSettings else ""
+		footer_lbl.text = VersionUtils.get_build_footer_text(pinned)
 
 func _on_start_pressed() -> void:
 	if SoundManager:
