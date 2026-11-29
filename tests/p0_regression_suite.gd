@@ -1537,13 +1537,13 @@ func _test_v201_features_regressions() -> void:
 	var saved_seen_patch: String = GameSettings.last_seen_patch_version if GameSettings else ""
 	var saved_tut_done: bool = GameSettings.tutorial_completed if GameSettings else false
 
-	# 1. Central Version Management (2.0.1) & Main Menu Layout
+	# 1. Central Version Management (2.0.2) & Main Menu Layout
 	var VerUtils = load("res://systems/version_utils.gd")
-	_assert(VerUtils.get_app_version() == "2.0.1", "VersionUtils.get_app_version() returns '2.0.1'")
-	_assert(VerUtils.get_version_tag() == "v2.0.1", "VersionUtils.get_version_tag() returns 'v2.0.1'")
+	_assert(VerUtils.get_app_version() == "2.0.2", "VersionUtils.get_app_version() returns '2.0.2'")
+	_assert(VerUtils.get_version_tag() == "v2.0.2", "VersionUtils.get_version_tag() returns 'v2.0.2'")
 	var footer_live: String = VerUtils.get_build_footer_text("")
 	var footer_pinned: String = VerUtils.get_build_footer_text("v1.9.0")
-	_assert(footer_live.contains("v2.0.1") and footer_pinned.contains("v1.9.0"), "VersionUtils.get_build_footer_text formats normal & legacy pinned footers")
+	_assert(footer_live.contains("v2.0.2") and footer_pinned.contains("v1.9.0"), "VersionUtils.get_build_footer_text formats normal & legacy pinned footers")
 
 	var main_menu_scene: PackedScene = load("res://scenes/main_menu/main_menu.tscn") as PackedScene
 	var menu_layout_ok := true
@@ -1558,7 +1558,7 @@ func _test_v201_features_regressions() -> void:
 		var tut_btn := mm.get_node_or_null("VBoxContainer/TutorialButton") as Button
 		var pn_btn := mm.get_node_or_null("VBoxContainer/PatchNotesButton") as Button
 		var q_btn := mm.get_node_or_null("VBoxContainer/QuitButton") as Button
-		if not flbl or not flbl.text.contains("2.0.1") or not tut_btn or not pn_btn or not q_btn or not mframe:
+		if not flbl or not flbl.text.contains("2.0.2") or not tut_btn or not pn_btn or not q_btn or not mframe:
 			menu_layout_ok = false
 		else:
 			var mf_r := mframe.get_global_rect()
@@ -1568,7 +1568,7 @@ func _test_v201_features_regressions() -> void:
 		mm.queue_free()
 		await get_tree().process_frame
 	root.size = orig_win_size
-	_assert(menu_layout_ok, "MainMenu footer displays 2.0.1 and Tutorial/PatchNotes buttons fit cleanly at 1024x600 & 1280x720")
+	_assert(menu_layout_ok, "MainMenu footer displays 2.0.2 and Tutorial/PatchNotes buttons fit cleanly at 1024x600 & 1280x720")
 
 	# 2. 1:2 Scale Continuous Underground Sewer & Sparse Surface Manholes
 	var wg := WorldGenerator.new(42)
@@ -1616,16 +1616,16 @@ func _test_v201_features_regressions() -> void:
 	# 3. In-Game Patch Notes System
 	var PnData = load("res://systems/patch_notes_data.gd")
 	var local_notes: Array = PnData.get_local_patch_notes()
-	_assert(not local_notes.is_empty() and String(local_notes[0].get("version", "")) == "2.0.1", "PatchNotesData local catalog leads with v2.0.1")
-	var merged: Array = PnData.merge_github_releases(local_notes, [{"tag_name": "v2.0.2-rc1", "name": "Test Release", "body": "- Mock fix", "published_at": "2026-12-01T00:00:00Z"}])
-	_assert(merged.size() >= local_notes.size() + 1 and String(merged[0].get("tag", "")) == "v2.0.2-rc1" and String(merged[0].get("version", "")) == "2.0.2", "PatchNotesData.merge_github_releases sorts newest release first")
+	_assert(not local_notes.is_empty() and String(local_notes[0].get("version", "")) == "2.0.2", "PatchNotesData local catalog leads with v2.0.2")
+	var merged: Array = PnData.merge_github_releases(local_notes, [{"tag_name": "v2.0.3-rc1", "name": "Test Release", "body": "- Mock fix", "published_at": "2026-12-01T00:00:00Z"}])
+	_assert(merged.size() >= local_notes.size() + 1 and String(merged[0].get("tag", "")) == "v2.0.3-rc1" and String(merged[0].get("version", "")) == "2.0.3", "PatchNotesData.merge_github_releases sorts newest release first")
 	var PnWinScript = load("res://scenes/ui/patch_notes_window.gd")
 	var pn_win := PnWinScript.new() as Control
 	root.add_child(pn_win)
 	await get_tree().process_frame
 	pn_win.call("_on_close_pressed")
 	await get_tree().process_frame
-	_assert(GameSettings.last_seen_patch_version == "2.0.1", "Closing PatchNotesWindow marks GameSettings.last_seen_patch_version = '2.0.1'")
+	_assert(GameSettings.last_seen_patch_version == "2.0.2", "Closing PatchNotesWindow marks GameSettings.last_seen_patch_version = '2.0.2'")
 
 	# 3B. Modal Centering & Dynamic Resize (PatchNotesWindow / VersionManagerWindow under MainMenu)
 	root.size = Vector2i(1280, 720)
@@ -1770,24 +1770,46 @@ func _test_v201_features_regressions() -> void:
 	GameManager.current_world_data = sentinel_world.duplicate(true)
 	GameManager.current_save_slot = "sentinel_slot.json"
 
+	root.size = Vector2i(1280, 720)
+	await get_tree().process_frame
 	var tut_scene: PackedScene = load("res://scenes/tutorial/tutorial_raid.tscn") as PackedScene
 	var tut := tut_scene.instantiate() as Node2D
 	root.add_child(tut)
 	await get_tree().process_frame
+	await get_tree().process_frame
 	var tut_p := tut.get("player") as CharacterBody2D
+	var coach_p := tut.get_node_or_null("UI/HUD/TutorialCoachBanner") as Control
+	var guide_p := tut.get_node_or_null("UI/HUD/TutorialGuidePanel") as Control
+	var vitals_l := tut.get_node_or_null("UI/HUD/Panel") as Control
+	var w_guide := tut.get_node_or_null("TutorialWorldGuide")
+	var c_title := tut.get("coach_title_label") as Label
+	var c_body := tut.get("coach_body_label") as Label
+	var c_keys := tut.get("coach_keys_label") as Label
+	var fonts_ok: bool = (
+		c_title != null and c_title.get_theme_font_size("font_size") >= 20
+		and c_body != null and c_body.get_theme_font_size("font_size") >= 15
+		and c_keys != null and c_keys.get_theme_font_size("font_size") >= 16
+	)
+	var hud_no_overlap: bool = (
+		coach_p != null and guide_p != null and vitals_l != null
+		and not coach_p.get_global_rect().intersects(guide_p.get_global_rect())
+		and not coach_p.get_global_rect().intersects(vitals_l.get_global_rect())
+	)
 	_assert(int(tut.call("get_step_index")) == 0 and int(tut.call("get_step_count")) == 6 and tut_p != null, "TutorialRaid starts at step 0/6 with active player")
+	_assert(coach_p != null and w_guide != null and fonts_ok and hud_no_overlap, "TutorialRaid renders large-print TutorialCoachBanner, TutorialWorldGuide, and zero HUD overlap at 1280x720")
 
 	tut_p.hp = 5.0
 	tut_p.global_position += Vector2(96.0, 0.0)
 	tut_p.is_sprinting = true
 	await get_tree().process_frame
-	_assert(tut_p.hp >= 25.0 and int(tut.call("get_step_index")) >= 1, "TutorialRaid enforces HP >= 25 safety floor and advances step 0 -> 1 on move + sprint")
+	_assert(tut_p.hp >= 25.0 and int(tut.call("get_step_index")) >= 1 and (tut.call("get_active_target_world_pos") as Vector2) != Vector2.ZERO, "TutorialRaid enforces HP >= 25 safety floor, advances step 0 -> 1 on move + sprint, and tracks world target")
 
 	tut.call("complete_all_steps_for_test")
 	await get_tree().process_frame
 	_assert(bool(tut.call("is_tutorial_completed")) and tut.get_node_or_null("UI/TutorialCompletionOverlay") != null, "TutorialRaid completion marks tutorial done and shows completion overlay")
 
 	tut.queue_free()
+	root.size = orig_win_size
 	await get_tree().process_frame
 	var after_saves: Array = SaveManager.get_save_files()
 	_assert(

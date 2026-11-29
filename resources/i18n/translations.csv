@@ -65,7 +65,7 @@ keys,ko,en
 "stealth_mode","◆ 은신 중 ◆","◆ Stealth ◆"
 "furniture_약품장","약품장","Medicine Cabinet"
 "furniture_선반","선반","Shelf"
-"version_info","v2.0.1  |  Godot 4.7 Engine","v2.0.1  |  Godot 4.7 Engine"
+"version_info","v2.0.2  |  Godot 4.7 Engine","v2.0.2  |  Godot 4.7 Engine"
 "found_items","발견: ","Found: "
 "world_name","월드 이름:","World Name:"
 "weather_label","날씨: {0}","Weather: {0}"

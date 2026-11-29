@@ -4,7 +4,7 @@ extends RefCounted
 
 ## SemVer 버전 파싱, 중앙 앱 버전 조회 및 원격 릴리스 대소 비교 유틸리티
 
-const FALLBACK_APP_VERSION: String = "2.0.1"
+const FALLBACK_APP_VERSION: String = "2.0.2"
 
 
 static func get_app_version() -> String:

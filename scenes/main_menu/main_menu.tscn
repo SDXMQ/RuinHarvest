@@ -196,5 +196,5 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.42, 0.47, 0.54, 1)
 theme_override_font_sizes/font_size = 11
-text = "BUILD v2.0.1  //  GODOT 4.7 FORWARD+  //  TACTICAL UI SYSTEM"
+text = "BUILD v2.0.2  //  GODOT 4.7 FORWARD+  //  TACTICAL UI SYSTEM"
 horizontal_alignment = 1

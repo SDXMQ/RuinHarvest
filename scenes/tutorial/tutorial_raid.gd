@@ -38,12 +38,12 @@ const CAR_SPAWN_TILE: Vector2i = Vector2i(13, 19)
 const EXTRACT_TILE: Vector2i = Vector2i(31, 12)
 
 const STEP_TITLES: Array[String] = [
-	"1. 기초 기동 (WASD / Shift / Ctrl)",
-	"2. 보급 상자 & 안전 컨테이너",
-	"3. 사격 전투 & 전술 재장전 (R)",
-	"4. 출혈 지혈 & 응급 치료 (5 / 6)",
-	"5. 차량 / 맨홀 / 전술 지도 (M)",
-	"6. 생환 탈출구 진입 (2.5초)"
+	"1. 주변 걸어보기",
+	"2. 보급 상자 열기",
+	"3. 사격과 재장전",
+	"4. 응급 지혈·치료",
+	"5. 차량·맨홀·지도",
+	"6. 생환 탈출하기"
 ]
 
 var raid_time_remaining: float = 99999.0
@@ -93,11 +93,19 @@ var _manhole_done: bool = false
 var _map_done: bool = false
 var _spawn_world_pos: Vector2 = Vector2.ZERO
 
-# 체크리스트 & 완료 UI
+# 체크리스트 & 대형 코치 배너 & 월드 방향 가이드 UI
 var guide_panel: PanelContainer = null
 var guide_step_title: Label = null
 var guide_desc_label: Label = null
 var guide_sub_label: Label = null
+var coach_banner: PanelContainer = null
+var coach_badge_label: Label = null
+var coach_title_label: Label = null
+var coach_body_label: Label = null
+var coach_keys_label: Label = null
+var coach_progress_label: Label = null
+var world_guide_overlay: Node2D = null
+var _guide_pulse_time: float = 0.0
 var step_rows: Array[Label] = []
 var skip_btn: Button = null
 var completion_overlay: Control = null
@@ -338,20 +346,104 @@ func _setup_guide_panel() -> void:
 	var hud: Control = get_node_or_null("UI/HUD") as Control
 	if not hud:
 		return
+
+	# A. 상단 중앙 대형 코치 배너 (처음 하는 플레이어용 큼지막한 안내)
+	coach_banner = PanelContainer.new()
+	coach_banner.name = "TutorialCoachBanner"
+	coach_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coach_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	coach_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	coach_banner.grow_vertical = Control.GROW_DIRECTION_END
+	coach_banner.offset_left = -320.0
+	coach_banner.offset_top = 12.0
+	coach_banner.offset_right = 320.0
+	coach_banner.offset_bottom = 196.0
+	var coach_sb := StyleBoxFlat.new()
+	coach_sb.bg_color = Color(0.06, 0.09, 0.13, 0.94)
+	coach_sb.set_border_width_all(2)
+	coach_sb.border_color = Color(0.95, 0.80, 0.35, 0.92)
+	coach_sb.set_corner_radius_all(8)
+	coach_sb.content_margin_left = 18.0
+	coach_sb.content_margin_top = 12.0
+	coach_sb.content_margin_right = 18.0
+	coach_sb.content_margin_bottom = 12.0
+	coach_banner.add_theme_stylebox_override("panel", coach_sb)
+	hud.add_child(coach_banner)
+
+	var coach_vbox := VBoxContainer.new()
+	coach_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coach_vbox.add_theme_constant_override("separation", 7)
+	coach_banner.add_child(coach_vbox)
+
+	var hdr_row := HBoxContainer.new()
+	hdr_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr_row.add_theme_constant_override("separation", 10)
+	coach_vbox.add_child(hdr_row)
+
+	coach_title_label = Label.new()
+	coach_title_label.name = "CoachTitleLabel"
+	coach_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coach_title_label.add_theme_font_size_override("font_size", 21)
+	coach_title_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.45))
+	hdr_row.add_child(coach_title_label)
+
+	coach_badge_label = Label.new()
+	coach_badge_label.name = "CoachBadgeLabel"
+	coach_badge_label.text = "안전 훈련장 (세이브 미반영)"
+	coach_badge_label.add_theme_font_size_override("font_size", 13)
+	coach_badge_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.72))
+	hdr_row.add_child(coach_badge_label)
+
+	coach_body_label = Label.new()
+	coach_body_label.name = "CoachBodyLabel"
+	coach_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coach_body_label.add_theme_font_size_override("font_size", 16)
+	coach_body_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	coach_vbox.add_child(coach_body_label)
+
+	var keys_pill := PanelContainer.new()
+	keys_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var keys_sb := StyleBoxFlat.new()
+	keys_sb.bg_color = Color(0.11, 0.18, 0.24, 0.96)
+	keys_sb.set_border_width_all(1)
+	keys_sb.border_color = Color(0.38, 0.85, 0.92, 0.85)
+	keys_sb.set_corner_radius_all(5)
+	keys_sb.content_margin_left = 12.0
+	keys_sb.content_margin_top = 6.0
+	keys_sb.content_margin_right = 12.0
+	keys_sb.content_margin_bottom = 6.0
+	keys_pill.add_theme_stylebox_override("panel", keys_sb)
+	coach_vbox.add_child(keys_pill)
+
+	coach_keys_label = Label.new()
+	coach_keys_label.name = "CoachKeysLabel"
+	coach_keys_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coach_keys_label.add_theme_font_size_override("font_size", 16)
+	coach_keys_label.add_theme_color_override("font_color", Color(0.48, 0.98, 0.86))
+	keys_pill.add_child(coach_keys_label)
+
+	coach_progress_label = Label.new()
+	coach_progress_label.name = "CoachProgressLabel"
+	coach_progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coach_progress_label.add_theme_font_size_override("font_size", 15)
+	coach_progress_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.72))
+	coach_vbox.add_child(coach_progress_label)
+
+	# B. 우상단 전체 진행 순서 카드
 	guide_panel = PanelContainer.new()
 	guide_panel.name = "TutorialGuidePanel"
-	guide_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	guide_panel.offset_left = -346.0
-	guide_panel.offset_top = 14.0
+	guide_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	guide_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	guide_panel.grow_vertical = Control.GROW_DIRECTION_END
+	guide_panel.offset_left = -268.0
+	guide_panel.offset_top = 12.0
 	guide_panel.offset_right = -14.0
-	guide_panel.offset_bottom = 350.0
+	guide_panel.offset_bottom = 296.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.10, 0.13, 0.92)
-	sb.border_width_left = 2
-	sb.border_width_top = 2
-	sb.border_width_right = 2
-	sb.border_width_bottom = 2
+	sb.set_border_width_all(2)
 	sb.border_color = Color(0.45, 0.72, 0.56, 0.9)
+	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(12)
 	guide_panel.add_theme_stylebox_override("panel", sb)
 	hud.add_child(guide_panel)
@@ -361,29 +453,21 @@ func _setup_guide_panel() -> void:
 	guide_panel.add_child(vbox)
 
 	guide_step_title = Label.new()
-	guide_step_title.add_theme_font_size_override("font_size", 15)
+	guide_step_title.text = "훈련 순서 (6단계)"
+	guide_step_title.add_theme_font_size_override("font_size", 16)
 	guide_step_title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.42))
 	vbox.add_child(guide_step_title)
 
-	guide_desc_label = Label.new()
-	guide_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	guide_desc_label.add_theme_font_size_override("font_size", 12)
-	guide_desc_label.add_theme_color_override("font_color", Color(0.90, 0.93, 0.96))
-	vbox.add_child(guide_desc_label)
-
-	guide_sub_label = Label.new()
-	guide_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	guide_sub_label.add_theme_font_size_override("font_size", 11)
-	guide_sub_label.add_theme_color_override("font_color", Color(0.55, 0.88, 0.95))
-	vbox.add_child(guide_sub_label)
+	guide_desc_label = coach_body_label
+	guide_sub_label = coach_progress_label
 
 	vbox.add_child(HSeparator.new())
 
 	step_rows.clear()
 	for i in range(STEP_COUNT):
 		var row := Label.new()
-		row.add_theme_font_size_override("font_size", 11)
-		row.text = "[  ] %s" % STEP_TITLES[i]
+		row.add_theme_font_size_override("font_size", 14)
+		row.text = "[대기] %s" % STEP_TITLES[i]
 		vbox.add_child(row)
 		step_rows.append(row)
 
@@ -391,13 +475,22 @@ func _setup_guide_panel() -> void:
 
 	skip_btn = Button.new()
 	skip_btn.name = "SkipTutorialButton"
-	skip_btn.text = "튜토리얼 건너뛰기"
-	skip_btn.custom_minimum_size = Vector2(0, 32)
+	skip_btn.text = "튜토리얼 나가기"
+	skip_btn.custom_minimum_size = Vector2(0, 38)
+	skip_btn.add_theme_font_size_override("font_size", 15)
 	skip_btn.focus_mode = Control.FOCUS_NONE
 	skip_btn.pressed.connect(_on_skip_pressed)
 	if UiIconManager:
-		UiIconManager.apply_button_icon(skip_btn, "door_exit", "", 15)
+		UiIconManager.apply_button_icon(skip_btn, "door_exit", "", 16)
 	vbox.add_child(skip_btn)
+
+	# C. 인월드 방향 화살표 및 위치 안내 표지
+	if not is_instance_valid(world_guide_overlay):
+		world_guide_overlay = Node2D.new()
+		world_guide_overlay.name = "TutorialWorldGuide"
+		world_guide_overlay.z_index = 15
+		world_guide_overlay.draw.connect(_on_world_guide_draw)
+		add_child(world_guide_overlay)
 
 func _spawn_player() -> void:
 	player = PlayerScene.instantiate()
@@ -504,6 +597,17 @@ func _enter_step(idx: int) -> void:
 		player.stats_changed.emit()
 
 	_refresh_guide_ui()
+	if idx > 0 and idx < STEP_COUNT:
+		var celeb_msgs: Array[String] = [
+			"",
+			"[icon:ok] 잘했어요! 이제 위쪽 보급 상자 앞으로 가 볼까요?",
+			"[icon:ok] 훌륭해요! 이번에는 오른쪽 사격 표적을 맞혀 보세요.",
+			"[icon:ok] 멋져요! 아래 반짝이는 [5] 붕대와 [6] 구급상자로 치료해 보세요.",
+			"[icon:ok] 거의 다 왔어요! 아래쪽 차량·맨홀이나 [M] 지도를 확인해 보세요.",
+			"[icon:ok] 마지막 단계예요! 오른쪽 녹색 탈출구 원 안으로 들어가세요."
+		]
+		if idx < celeb_msgs.size() and celeb_msgs[idx] != "":
+			_on_event_logged(celeb_msgs[idx])
 	if SoundManager and idx > 0:
 		SoundManager.play("menu_select")
 
@@ -513,51 +617,171 @@ func _refresh_guide_ui() -> void:
 	for i in range(STEP_COUNT):
 		var row: Label = step_rows[i]
 		if i < step_index:
-			row.text = "[OK] %s" % STEP_TITLES[i]
-			row.add_theme_color_override("font_color", Color(0.50, 0.92, 0.58))
+			row.text = "[완료] %s" % STEP_TITLES[i]
+			row.add_theme_color_override("font_color", Color(0.50, 0.95, 0.62))
 		elif i == step_index:
-			row.text = "[>>] %s" % STEP_TITLES[i]
-			row.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
+			row.text = "[지금] %s" % STEP_TITLES[i]
+			row.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
 		else:
-			row.text = "[  ] %s" % STEP_TITLES[i]
-			row.add_theme_color_override("font_color", Color(0.62, 0.66, 0.72))
+			row.text = "[대기] %s" % STEP_TITLES[i]
+			row.add_theme_color_override("font_color", Color(0.65, 0.70, 0.76))
 
 	if step_index >= STEP_COUNT:
-		guide_step_title.text = "훈련 완료!"
-		guide_desc_label.text = "모든 생존 기초 훈련을 마쳤습니다."
-		guide_sub_label.text = ""
+		if coach_title_label:
+			coach_title_label.text = "축하해요! 모든 기초 훈련을 마쳤어요!"
+		coach_body_label.text = "생존에 필요한 이동, 파밍, 사격, 치료, 탈출까지 모두 익혔어요."
+		if coach_keys_label:
+			coach_keys_label.text = "아래 완료 창에서 [메인 메뉴로 복귀]를 눌러 실전을 시작하세요!"
+		coach_progress_label.text = "모든 단계 완료!"
 		return
 
-	guide_step_title.text = STEP_TITLES[step_index]
+	if coach_title_label:
+		coach_title_label.text = "%d / %d단계  -  %s" % [step_index + 1, STEP_COUNT, STEP_TITLES[step_index]]
 	match step_index:
 		0:
-			guide_desc_label.text = "WASD로 이동하고 Shift(질주) 또는 Ctrl(은신)을 사용하세요. 마우스로 시야를 돌릴 수 있습니다."
-			guide_sub_label.text = "이동: %s | 질주/은신: %s" % [("완료" if _moved_done else "대기"), ("완료" if _stance_done else "대기")]
+			coach_body_label.text = "처음 오셨네요! 먼저 [W][A][S][D] 키로 조금 걸어보고, [Shift]로 빠르게 뛰거나 [Ctrl]로 조용히 숙여 보세요.\n마우스를 움직이면 보고 싶은 방향을 자유롭게 바라볼 수 있어요."
+			if coach_keys_label:
+				coach_keys_label.text = "조작 키:  [W][A][S][D] 이동   |   [Shift] 달리기 또는 [Ctrl] 숙이기   |   [마우스] 시선"
+			coach_progress_label.text = "걷기: %s   |   달리기/숙이기: %s" % [("[완료]" if _moved_done else "[진행 중]"), ("[완료]" if _stance_done else "[대기]")]
 		1:
-			guide_desc_label.text = "근처 훈련 보급 상자(7,9)에서 [E]로 파밍하고, [Tab] 인벤토리의 좌상단 2x2 금색 안전 컨테이너를 확인하세요."
-			guide_sub_label.text = "상자 확인: %s | 회수/보관: %s" % [("완료" if _crate_opened else "대기"), ("완료" if _loot_or_secure_done else "대기")]
+			coach_body_label.text = "화살표가 가리키는 오른쪽 위 [훈련 보급 상자] 앞으로 다가가 [E] 키로 열어 보세요!\n안의 아이템을 클릭해 내 가방으로 챙기거나 [Tab]의 좌상단 금색 안전 컨테이너를 확인해 보세요."
+			if coach_keys_label:
+				coach_keys_label.text = "조작 키:  화살표 따라 상자 앞 이동  ->  [E] 상자 열기  ->  아이템 옮기기 ([Tab] 가방)"
+			coach_progress_label.text = "상자 열기[E]: %s   |   아이템 챙기기: %s" % [("[완료]" if _crate_opened else "[진행 중]"), ("[완료]" if _loot_or_secure_done else "[대기]")]
 		2:
-			guide_desc_label.text = "우측 사격장의 훈련 표적(스캐브)을 좌클릭으로 처치하고 [R] 키로 재장전하세요."
-			guide_sub_label.text = "표적 처치: %s | 재장전[R]: %s" % [("완료" if _enemy_kill_done else "대기"), ("완료" if _reload_done else "대기")]
+			coach_body_label.text = "오른쪽 사격 구역에 훈련 표적(적)이 나타났어요! 마우스로 표적을 겨냥해 [좌클릭]으로 쓰러뜨려 보세요.\n사격 후에는 [R] 키를 눌러 새 탄창으로 재장전하면 다음 단계로 넘어갑니다."
+			if coach_keys_label:
+				coach_keys_label.text = "조작 키:  [마우스] 겨냥 + [좌클릭] 사격   |   [R] 재장전"
+			coach_progress_label.text = "표적 쓰러뜨리기: %s   |   [R] 재장전 마침: %s" % [("[완료]" if _enemy_kill_done else "[진행 중]"), ("[완료]" if _reload_done else "[대기]")]
 		3:
-			guide_desc_label.text = "경미한 출혈이 발생했습니다! 하단 퀵슬롯 [5] 붕대로 지혈하고 [6] 구급상자로 체력 80 이상을 회복하세요."
+			coach_body_label.text = "훈련 중 가벼운 출혈이 생겼어요! 화면 아래 반짝이는 [5] 붕대로 먼저 피를 멈춘 뒤,\n[6] 구급상자를 눌러 체력을 80 이상으로 회복해 보세요."
+			if coach_keys_label:
+				coach_keys_label.text = "조작 키:  [5] 붕대로 출혈 멈추기   ->   [6] 구급상자로 체력 회복"
 			var bleed_ok: bool = player != null and not player.is_bleeding
-			var hp_ok: bool = player != null and player.hp >= 80.0
-			guide_sub_label.text = "지혈[5]: %s | 체력80+[6]: %s" % [("완료" if bleed_ok else "출혈 중"), ("완료" if hp_ok else "치료 필요")]
+			var cur_hp: float = player.hp if player != null else 0.0
+			var hp_ok: bool = cur_hp >= 80.0
+			coach_progress_label.text = "출혈 멈추기[5]: %s   |   체력 80 이상[6]: %s (현재 %.0f)" % [("[완료]" if bleed_ok else "[출혈 중!]"), ("[완료]" if hp_ok else "[치료 필요]"), cur_hp]
 		4:
-			guide_desc_label.text = "남쪽 도로의 전술 차량[E], 훈련용 맨홀[E], 또는 전술 지도[M] 중 하나 이상을 체험하세요."
-			guide_sub_label.text = "차량: %s | 맨홀: %s | 지도[M]: %s" % [
-				("완료" if _vehicle_done else "대기"),
-				("완료" if _manhole_done else "대기"),
-				("완료" if _map_done else "대기")
+			coach_body_label.text = "남쪽 도로의 전술 차량[E], 맨홀 입구[E], 또는 전술 지도[M] 중 하나만 체험해 보세요!\n차량은 [E]로 타고 [WASD]로 운전하며, 맨홀과 [M] 지도는 실전 지하 하수구 탐험에 쓰여요."
+			if coach_keys_label:
+				coach_keys_label.text = "조작 키 (하나만 해도 완료):  차량 앞에서 [E]   |   맨홀 위에서 [E]   |   지도 [M]"
+			coach_progress_label.text = "차량 탑승[E]: %s  |  맨홀 확인[E]: %s  |  전술 지도[M]: %s" % [
+				("[완료]" if _vehicle_done else "[선택]"),
+				("[완료]" if _manhole_done else "[선택]"),
+				("[완료]" if _map_done else "[선택]")
 			]
 		5:
-			guide_desc_label.text = "동쪽 녹색 생환 탈출구(31,12) 안으로 들어가 2.5초 동안 대기하여 훈련을 마치세요."
-			guide_sub_label.text = "탈출 구역 방향으로 이동하세요."
+			coach_body_label.text = "이제 마지막 단계예요! 화살표가 가리키는 오른쪽 녹색 원 [생환 탈출구] 안으로 걸어 들어가세요.\n원 안에서 2.5초만 기다리면 무사히 탈출하며 튜토리얼이 끝납니다!"
+			if coach_keys_label:
+				coach_keys_label.text = "조작 키:  화살표 따라 오른쪽 녹색 원 진입  ->  2.5초 기다리기"
+			coach_progress_label.text = "오른쪽 녹색 원 안으로 이동하세요."
+
+func get_active_target_world_pos() -> Vector2:
+	match step_index:
+		0:
+			return _spawn_world_pos
+		1:
+			return Vector2(CRATE_TILE) * 32.0 + Vector2(16.0, 16.0)
+		2:
+			for en in training_enemies:
+				if is_instance_valid(en) and float(en.hp) > 0.0:
+					return en.global_position
+			return Vector2(22, 11) * 32.0 + Vector2(16.0, 16.0)
+		3:
+			return player.global_position if is_instance_valid(player) else _spawn_world_pos
+		4:
+			if is_instance_valid(tutorial_car):
+				return tutorial_car.global_position
+			return Vector2(MANHOLE_TILE) * 32.0 + Vector2(16.0, 16.0)
+		5:
+			return Vector2(EXTRACT_TILE) * 32.0 + Vector2(16.0, 16.0)
+	return Vector2.ZERO
+
+func _draw_world_pill_label(font: Font, pos: Vector2, text: String, border_col: Color, text_col: Color, font_size: int = 13) -> void:
+	var sz: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var pad := Vector2(8.0, 4.0)
+	var rect := Rect2(pos - Vector2((sz.x + pad.x * 2.0) * 0.5, sz.y + pad.y), sz + pad * 2.0)
+	world_guide_overlay.draw_rect(rect, Color(0.05, 0.07, 0.10, 0.88), true)
+	world_guide_overlay.draw_rect(rect, border_col, false, 1.5)
+	world_guide_overlay.draw_string(font, Vector2(rect.position.x + pad.x, rect.position.y + sz.y + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
+
+func _on_world_guide_draw() -> void:
+	if not world_guide_overlay or not is_instance_valid(player):
+		return
+	var ui_font: Font = PixelAssetManager.get_pixel_font_regular() if PixelAssetManager else ThemeDB.fallback_font
+	var crate_pos := Vector2(CRATE_TILE) * 32.0 + Vector2(16.0, 16.0)
+	var mh_pos := Vector2(MANHOLE_TILE) * 32.0 + Vector2(16.0, 16.0)
+	var car_pos := tutorial_car.global_position if is_instance_valid(tutorial_car) else (Vector2(CAR_SPAWN_TILE) * 32.0 + Vector2(16.0, 16.0))
+	var ex_pos := Vector2(EXTRACT_TILE) * 32.0 + Vector2(16.0, 16.0)
+
+	# 주요 시설 안내 푯말
+	_draw_world_pill_label(ui_font, crate_pos + Vector2(0.0, -24.0), "보급 상자 [E]", Color(0.45, 0.72, 0.85, 0.8), Color(0.85, 0.95, 1.0), 12)
+	_draw_world_pill_label(ui_font, car_pos + Vector2(0.0, -34.0), "훈련 차량 [E]", Color(0.85, 0.72, 0.35, 0.8), Color(1.0, 0.92, 0.65), 12)
+	_draw_world_pill_label(ui_font, mh_pos + Vector2(0.0, -22.0), "맨홀 입구 [E]", Color(0.42, 0.85, 0.75, 0.8), Color(0.68, 0.96, 0.88), 12)
+	_draw_world_pill_label(ui_font, ex_pos + Vector2(0.0, -72.0), "생환 탈출구", Color(0.35, 0.92, 0.50, 0.85), Color(0.65, 1.0, 0.75), 13)
+
+	if _tutorial_completed or step_index >= STEP_COUNT or step_index in [0, 3]:
+		return
+
+	var target_pos: Vector2 = get_active_target_world_pos()
+	if target_pos == Vector2.ZERO:
+		return
+
+	var pulse: float = 0.5 + 0.5 * sin(_guide_pulse_time * 5.0)
+	var bob: float = sin(_guide_pulse_time * 5.0) * 6.0
+	var ring_col := Color(1.0, 0.90, 0.30, 0.55 + 0.45 * pulse)
+	var arrow_col := Color(0.35, 0.98, 0.78, 0.96)
+	var target_r: float = 68.0 if step_index == 5 else 28.0
+	world_guide_overlay.draw_arc(target_pos, target_r + pulse * 6.0, 0.0, TAU, 32, ring_col, 2.5)
+
+	var tip := target_pos + Vector2(0.0, -target_r - 12.0 + bob)
+	var down_tri := PackedVector2Array([tip, tip + Vector2(-9.0, -14.0), tip + Vector2(9.0, -14.0)])
+	world_guide_overlay.draw_colored_polygon(down_tri, ring_col)
+
+	var action_hint := ""
+	match step_index:
+		1: action_hint = "여기! [E] 키로 열기"
+		2: action_hint = "표적! 조준 후 좌클릭"
+		4: action_hint = "여기서 [E] 눌러 체험!"
+		5: action_hint = "여기로 들어가기!"
+	if action_hint != "":
+		_draw_world_pill_label(ui_font, tip + Vector2(0.0, -18.0), action_hint, ring_col, Color(1.0, 0.96, 0.65), 14)
+
+	var to_target: Vector2 = target_pos - player.global_position
+	var dist_px: float = to_target.length()
+	if dist_px > 84.0:
+		var dir := to_target / dist_px
+		var perp := Vector2(-dir.y, dir.x)
+		var base_p := player.global_position + dir * 52.0
+		var tri := PackedVector2Array([
+			base_p + dir * 15.0,
+			base_p - dir * 5.0 + perp * 9.0,
+			base_p - dir * 5.0 - perp * 9.0
+		])
+		world_guide_overlay.draw_colored_polygon(tri, arrow_col)
+		_draw_world_pill_label(ui_font, base_p + Vector2(0.0, -16.0), "%.0fm" % (dist_px / 32.0), arrow_col, Color(0.95, 1.0, 0.95), 12)
 
 func _process(delta: float) -> void:
 	if _tutorial_completed or not is_instance_valid(player):
 		return
+
+	_guide_pulse_time += delta
+	if is_instance_valid(world_guide_overlay):
+		world_guide_overlay.queue_redraw()
+
+	# 4단계 응급 치료 시 [5] 붕대 / [6] 구급상자 퀵슬롯 강조
+	if quickslot_hbox:
+		var slot5 := quickslot_hbox.get_node_or_null("Slot5") as Control
+		var slot6 := quickslot_hbox.get_node_or_null("Slot6") as Control
+		var glow: float = 0.5 + 0.5 * sin(_guide_pulse_time * 6.0)
+		if step_index == 3:
+			if slot5:
+				slot5.modulate = Color(1.25, 1.15, 0.55 + 0.35 * glow, 1.0) if player.is_bleeding else Color.WHITE
+			if slot6:
+				slot6.modulate = Color(0.65 + 0.35 * glow, 1.25, 0.75, 1.0) if player.hp < 80.0 else Color.WHITE
+		else:
+			if slot5: slot5.modulate = Color.WHITE
+			if slot6: slot6.modulate = Color.WHITE
 
 	# 튜토리얼 안전망: 사망 방지
 	if player.hp < 25.0:
@@ -680,35 +904,36 @@ func _show_completion_overlay() -> void:
 	completion_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(420.0, 240.0)
+	panel.custom_minimum_size = Vector2(520.0, 290.0)
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 14)
 	panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "기초 실전 훈련 완료!"
+	title.text = "축하합니다! 기초 생존 훈련 완료!"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", Color(0.45, 0.96, 0.58))
 	vbox.add_child(title)
 
 	var desc := Label.new()
-	desc.text = "기동, 2x2 안전 컨테이너 파밍, 사격/재장전, 응급 지혈, 차량/맨홀 및 생환 탈출까지 모두 익혔습니다.\n메인 메뉴에서 [새 게임]을 시작해 본격적인 폐허 생존에 도전하세요!"
+	desc.text = "이동, 보급 상자와 2x2 안전 컨테이너, 사격/재장전, 응급 지혈·치료,\n차량·맨홀·지도 확인, 그리고 생환 탈출까지 모두 멋지게 해내셨어요!\n이제 [메인 메뉴로 복귀]해 본격적인 생존 레이드를 시작해 보세요."
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.add_theme_font_size_override("font_size", 13)
+	desc.add_theme_font_size_override("font_size", 16)
 	vbox.add_child(desc)
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("separation", 14)
 	vbox.add_child(hbox)
 
 	var retry_btn := Button.new()
 	retry_btn.text = "다시 훈련하기"
-	retry_btn.custom_minimum_size = Vector2(140, 38)
+	retry_btn.custom_minimum_size = Vector2(160, 44)
+	retry_btn.add_theme_font_size_override("font_size", 16)
 	retry_btn.pressed.connect(func():
 		_restore_saved_context()
 		if TransitionManager:
@@ -720,7 +945,9 @@ func _show_completion_overlay() -> void:
 
 	var menu_btn := Button.new()
 	menu_btn.text = "메인 메뉴로 복귀"
-	menu_btn.custom_minimum_size = Vector2(150, 38)
+	menu_btn.custom_minimum_size = Vector2(180, 44)
+	menu_btn.add_theme_font_size_override("font_size", 16)
+	menu_btn.theme_type_variation = &"PrimaryButton"
 	menu_btn.pressed.connect(_exit_to_main_menu)
 	hbox.add_child(menu_btn)
 
