@@ -160,7 +160,7 @@ func _create_sound(s_name: String) -> AudioStreamWAV:
 	elif s_name == "car_horn":
 		return _generate_car_horn_sound()
 	elif s_name == "footstep" or s_name == "footstep_grass":
-		return _generate_tone(80.0, 0.05, 0.07, "noise")
+		return _generate_tone(260.0, 0.06, 0.34, "noise")
 	elif s_name == "footstep_sprint":
 		return _generate_footstep_sprint_sound()
 	elif s_name == "footstep_crouch":

@@ -674,6 +674,8 @@ static func select_all_filtered_market_items(ho: Control) -> void:
 		for it in mgr.items:
 			if it.is_empty():
 				continue
+			if mgr.is_item_in_secure_zone(it):
+				continue
 			if ho.market_selected_uids.size() >= rem_slots:
 				break
 			var reg_chk: Dictionary = ho._is_market_item_registerable(it)
