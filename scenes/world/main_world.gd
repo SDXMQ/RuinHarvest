@@ -1492,8 +1492,8 @@ func _setup_vehicle_hud() -> void:
 	vehicle_hud_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	vehicle_hud_panel.offset_left = -350.0
 	vehicle_hud_panel.offset_right = 350.0
-	vehicle_hud_panel.offset_top = -178.0
-	vehicle_hud_panel.offset_bottom = -140.0
+	vehicle_hud_panel.offset_top = -190.0
+	vehicle_hud_panel.offset_bottom = -154.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.11, 0.14, 0.90)
 	sb.border_color = Color(0.32, 0.65, 0.85, 0.85)
@@ -1530,7 +1530,7 @@ func _has_grid_item_by_id(grid: InventoryGrid, item_id: String) -> bool:
 	var found: Dictionary = grid.find_item_recursive_by_predicate(func(it: Dictionary) -> bool:
 		return String(it.get("id", "")) == item_id
 	)
-	return not found.is_empty()
+	return bool(found.get("found", false))
 
 func _can_service_drivable_car(car: Node2D) -> bool:
 	if not car or not player or not player.inventory_grid:
