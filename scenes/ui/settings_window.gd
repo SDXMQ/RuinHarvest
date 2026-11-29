@@ -62,8 +62,8 @@ func _ready() -> void:
 		integer_scale_btn = CheckButton.new()
 		integer_scale_btn.name = "IntegerScaleBtn"
 		integer_scale_btn.text = "정수 배율 픽셀 스케일링 (Integer Scale)"
-		integer_scale_btn.tooltip_text = "활성화 시 1px 픽셀 아트 테두리가 비정수 배율에서 뭉개지지 않도록 정수 배율로 고정합니다."
-		var is_int_scale: bool = (GameSettings.integer_scaling if GameSettings else false) or (get_tree() != null and get_tree().root != null and get_tree().root.content_scale_stretch == Window.CONTENT_SCALE_STRETCH_INTEGER)
+		integer_scale_btn.tooltip_text = "2560x1440 이상(2x+) 해상도에서 정수 배율 픽셀 스케일링을 적용합니다. 1080p/1200p 구간에서는 검은 여백 방지를 위해 자동으로 화면을 채웁니다."
+		var is_int_scale: bool = GameSettings.integer_scaling if GameSettings else (get_tree() != null and get_tree().root != null and get_tree().root.content_scale_stretch == Window.CONTENT_SCALE_STRETCH_INTEGER)
 		integer_scale_btn.button_pressed = is_int_scale
 		integer_scale_btn.toggled.connect(_on_integer_scale_toggled)
 		video_vbox.add_child(integer_scale_btn)
@@ -205,11 +205,12 @@ func _on_fullscreen_toggled(toggled_on: bool) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _on_integer_scale_toggled(toggled_on: bool) -> void:
-	if get_tree() and get_tree().root:
-		get_tree().root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if toggled_on else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 	if GameSettings:
 		GameSettings.integer_scaling = toggled_on
+		GameSettings.apply_content_scale_stretch()
 		GameSettings.save_settings()
+	elif get_tree() and get_tree().root:
+		get_tree().root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if toggled_on else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 
 func _on_resolution_selected(index: int) -> void:
 	var res: Vector2i = resolutions[index]

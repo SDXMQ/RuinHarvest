@@ -1709,6 +1709,27 @@ func _test_v201_features_regressions() -> void:
 	sett_win.queue_free()
 	await get_tree().process_frame
 
+	GameSettings.integer_scaling = true
+	_assert(
+		not GameSettings.should_use_integer_stretch(Vector2i(1920, 1200))
+		and not GameSettings.should_use_integer_stretch(Vector2i(1920, 1080))
+		and not GameSettings.should_use_integer_stretch(Vector2i(1600, 900))
+		and GameSettings.should_use_integer_stretch(Vector2i(2560, 1440))
+		and GameSettings.should_use_integer_stretch(Vector2i(1280, 720)),
+		"Integer scaling falls back cleanly to fractional fill between 1x and 2x resolutions"
+	)
+	root.size = Vector2i(1920, 1200)
+	GameSettings.apply_content_scale_stretch()
+	await get_tree().process_frame
+	_assert(
+		root.content_scale_stretch == Window.CONTENT_SCALE_STRETCH_FRACTIONAL,
+		"Root content_scale_stretch expands to FRACTIONAL at 1920x1200 even when integer_scaling=true"
+	)
+	root.size = orig_win_size
+	GameSettings.integer_scaling = saved_int_scale
+	GameSettings.apply_content_scale_stretch()
+	await get_tree().process_frame
+
 	# 4. Legacy Version Retention, Pinning & Save Auto-Backup
 	var UpdHelper = load("res://systems/self_updater_helper.gd")
 	var ps1_upd: String = UpdHelper.build_apply_update_ps1(1234, "C:\\Game\\RuinHarvest", "C:\\Temp\\upd.zip", "RuinHarvest.zip", "v2.0.1", "2.0.1", "C:\\Temp\\upd.ps1", "v2.0.0")

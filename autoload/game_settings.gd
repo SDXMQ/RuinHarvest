@@ -365,6 +365,9 @@ func _ready() -> void:
 	var had_saved_settings := FileAccess.file_exists(SETTINGS_FILE_PATH)
 	load_settings()
 	apply_audio_settings()
+	if get_tree() and get_tree().root and not get_tree().root.size_changed.is_connected(apply_content_scale_stretch):
+		get_tree().root.size_changed.connect(apply_content_scale_stretch)
+	apply_content_scale_stretch.call_deferred()
 	if DisplayServer.get_name() != "headless":
 		_ensure_window_resizable.call_deferred()
 		if fullscreen or integer_scaling or (had_saved_settings and resolution_index != 1):
@@ -441,10 +444,24 @@ func get_current_resolution() -> Vector2i:
 		return RESOLUTION_OPTIONS[resolution_index]
 	return DEFAULT_RESOLUTION
 
+func should_use_integer_stretch(win_size: Vector2i) -> bool:
+	if not integer_scaling or win_size.x <= 0 or win_size.y <= 0:
+		return false
+	var is_two_x_or_more := (win_size.x >= DEFAULT_RESOLUTION.x * 2 and win_size.y >= DEFAULT_RESOLUTION.y * 2)
+	var is_exact_one_x := (win_size.x == DEFAULT_RESOLUTION.x and win_size.y == DEFAULT_RESOLUTION.y)
+	return is_two_x_or_more or is_exact_one_x
+
+func apply_content_scale_stretch() -> void:
+	if not get_tree() or not get_tree().root:
+		return
+	var win_size: Vector2i = DisplayServer.window_get_size() if DisplayServer.get_name() != "headless" else get_tree().root.size
+	if win_size.x <= 0 or win_size.y <= 0:
+		win_size = get_tree().root.size
+	get_tree().root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if should_use_integer_stretch(win_size) else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+
 func apply_display_settings() -> void:
 	var res: Vector2i = get_current_resolution()
-	if get_tree() and get_tree().root:
-		get_tree().root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if integer_scaling else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+	apply_content_scale_stretch()
 	_ensure_window_resizable()
 	if DisplayServer.get_name() == "headless":
 		return
@@ -458,6 +475,7 @@ func apply_display_settings() -> void:
 		_apply_windowed_rect(res)
 		if prev_mode != DisplayServer.WINDOW_MODE_WINDOWED:
 			_apply_windowed_rect.call_deferred(res)
+	apply_content_scale_stretch.call_deferred()
 
 func _apply_windowed_rect(res: Vector2i) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -471,6 +489,7 @@ func _apply_windowed_rect(res: Vector2i) -> void:
 	var cx: int = usable.position.x + maxi(0, int(float(usable.size.x - res.x) * 0.5))
 	var cy: int = usable.position.y + maxi(min_top_margin, int(float(usable.size.y - res.y) * 0.5))
 	DisplayServer.window_set_position(Vector2i(cx, cy))
+	apply_content_scale_stretch()
 
 func ensure_audio_buses() -> void:
 	if AudioServer.get_bus_index("BGM") == -1:
