@@ -55,8 +55,8 @@ func _on_body_entered(body: Node2D) -> void:
 	if shooter_group == "player" and body.is_in_group("player"):
 		return
 	if shooter_group == "enemies" and body.is_in_group("enemies"):
-		# 인간형 적(Scav/Raider/Boss)이 쏜 총알은 감염체(좀비)를 타격 가능 (AI vs AI 교전)
-		if body.get("is_ranged_human") == true:
+		# 인간형 적(Scav/Raider/Boss)이 쏜 총알은 감염체(좀비)를 타격 가능 (AI vs AI 교전) — 방어전 연합 웨이브는 아군 오사 방지
+		if body.get("is_ranged_human") == true or bool(body.get("ignore_faction_infighting")):
 			return
 		
 	if shooter_group == "enemies" and body.is_in_group("player"):

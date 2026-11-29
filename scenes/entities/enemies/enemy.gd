@@ -30,6 +30,7 @@ var detection_radius: float = 240.0
 var attack_radius: float = 28.0
 
 var is_ranged_human: bool = false
+var ignore_faction_infighting: bool = false
 var mag_ammo: int = 8
 var max_mag_ammo: int = 8
 var reload_timer: float = 0.0
@@ -202,15 +203,16 @@ func _scan_hostile_target() -> Node2D:
 			best_target = target_player
 			best_dist = p_dist
 	# AI vs AI 팩션 교전: 인간형 무장 세력(Scav/Raider/Boss) vs 감염체(Zombie/Runner/Tank)
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node == self or not is_instance_valid(node) or node.get("hp") == null or node.hp <= 0:
-			continue
-		var other_human = bool(node.get("is_ranged_human"))
-		if other_human != is_ranged_human:
-			var d = global_position.distance_to(node.global_position)
-			if d < best_dist:
-				best_dist = d
-				best_target = node
+	if not ignore_faction_infighting:
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if node == self or not is_instance_valid(node) or node.get("hp") == null or node.hp <= 0:
+				continue
+			var other_human = bool(node.get("is_ranged_human"))
+			if other_human != is_ranged_human:
+				var d = global_position.distance_to(node.global_position)
+				if d < best_dist:
+					best_dist = d
+					best_target = node
 	return best_target
 
 func compute_soft_separation(radius: float = 24.0, max_push: float = 54.0) -> Vector2:

@@ -201,6 +201,9 @@ static func _generate_shelter_defense_interior(rng: RandomNumberGenerator, extra
 	var switch_pos := Vector2i(15, 11)
 	tiles[switch_pos.y * width + switch_pos.x] = 4
 
+	var exit_pos := Vector2i(13, 12)
+	tiles[exit_pos.y * width + exit_pos.x] = 2
+
 	var furnitures: Array = [
 		{"type": "무기함", "pos": Vector2i(11, 8), "loot": _roll_furniture_loot("무기함", rng)},
 		{"type": "약품장", "pos": Vector2i(15, 8), "loot": _roll_furniture_loot("약품장", rng)},
@@ -224,7 +227,7 @@ static func _generate_shelter_defense_interior(rng: RandomNumberGenerator, extra
 		"width": width,
 		"height": height,
 		"tiles": tiles,
-		"exit_pos": Vector2i(13, 12),
+		"exit_pos": exit_pos,
 		"core_pos": Vector2i(13, 10),
 		"switch_pos": switch_pos,
 		"breach_spawns": [

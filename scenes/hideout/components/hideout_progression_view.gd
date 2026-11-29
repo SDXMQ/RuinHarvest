@@ -144,7 +144,7 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 		rep_btn.text = "쉘터 외벽 보수/수리 (+%d) - %d RUB, 고철(%d/%d), 나무(%d/%d)" % [int(round(need_rep)), r_rub, h_scp, r_scp, h_wd, r_wd]
 		rep_btn.disabled = not (rubles >= r_rub and h_scp >= r_scp and h_wd >= r_wd)
 	if UiIconManager:
-		UiIconManager.set_button(rep_btn, "wrench", "", 15)
+		UiIconManager.set_button(rep_btn, "wrench", rep_btn.text, 15)
 	rep_btn.pressed.connect(func():
 		var rep_res: Dictionary = HideoutProgression.try_repair_shelter(w_data, p_grid, s_grid)
 		if bool(rep_res.get("ok", false)):
@@ -153,6 +153,8 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 			if EventBus and EventBus.has_signal("event_logged"):
 				EventBus.event_logged.emit("[icon:wrench] " + String(rep_res.get("msg", "")))
 			HideoutProgression._notify_hideout_state_changed(hideout, false)
+			if hideout.has_method("_update_defense_button"):
+				hideout.call("_update_defense_button")
 			HideoutProgression.refresh_progression_tab(hideout, tab_root)
 		elif EventBus and EventBus.has_signal("event_logged"):
 			EventBus.event_logged.emit("[icon:warn] " + String(rep_res.get("msg", "")))
@@ -202,7 +204,7 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 			dup_btn.text = "방어 설비 Lv.%d 시공" % (cur_dlv + 1)
 			dup_btn.disabled = not dcan
 			if UiIconManager:
-				UiIconManager.set_button(dup_btn, "upgrade", "", 15)
+				UiIconManager.set_button(dup_btn, "upgrade", dup_btn.text, 15)
 			var did_cap: String = String(def_id)
 			dup_btn.pressed.connect(func():
 				var u_res: Dictionary = HideoutProgression.try_upgrade_defense(did_cap, w_data, p_grid, s_grid)

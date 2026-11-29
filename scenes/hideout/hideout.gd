@@ -1875,11 +1875,12 @@ func _setup_shelter_defense_button() -> void:
 		return
 	defense_button = Button.new()
 	defense_button.name = "DefenseButton"
-	defense_button.custom_minimum_size = Vector2(215, 48)
+	defense_button.custom_minimum_size = Vector2(230, 48)
 	defense_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	defense_button.offset_left = -455.0
+	defense_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	defense_button.offset_left = -500.0
 	defense_button.offset_top = -24.0
-	defense_button.offset_right = -240.0
+	defense_button.offset_right = -246.0
 	defense_button.offset_bottom = 24.0
 	defense_button.add_theme_font_size_override("font_size", 15)
 	defense_button.pressed.connect(_on_defense_button_pressed)
@@ -1893,16 +1894,18 @@ func _update_defense_button() -> void:
 	var integ_pct: int = int(round(clampf(float(sd.get("integrity", 100.0)) / maxf(1.0, float(sd.get("max_integrity", 100.0))), 0.0, 1.0) * 100.0))
 	var is_due: bool = HideoutProgression.is_shelter_raid_due(GameManager.current_world_data)
 	if is_due:
-		defense_button.text = "기지 방어전 시작! (내구 %d%%)" % integ_pct
+		var due_txt := "기지 방어전 시작! (내구 %d%%)" % integ_pct
+		defense_button.text = due_txt
 		defense_button.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32))
 		if UiIconManager:
-			UiIconManager.set_button(defense_button, "warn", "", 16)
+			UiIconManager.set_button(defense_button, "warn", due_txt, 16)
 	else:
 		var days_left: int = HideoutProgression.get_days_until_next_raid(GameManager.current_world_data)
-		defense_button.text = "기지 방어 (D-%d | %d%%)" % [days_left, integ_pct]
+		var idle_txt := "기지 방어 (D-%d | %d%%)" % [days_left, integ_pct]
+		defense_button.text = idle_txt
 		defense_button.add_theme_color_override("font_color", Color(0.70, 0.88, 1.0))
 		if UiIconManager:
-			UiIconManager.set_button(defense_button, "shield", "", 16)
+			UiIconManager.set_button(defense_button, "shield", idle_txt, 16)
 
 func _on_defense_button_pressed() -> void:
 	if not GameManager:

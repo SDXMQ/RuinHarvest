@@ -441,6 +441,8 @@ func _spawn_emergency_lights(b_type: String = "house") -> void:
 	grad.gradient = g
 
 	var room_col := Color(1.0, 0.68, 0.30)
+	var defense_light_mult: float = 1.0
+	var defense_light_scale_mult: float = 1.0
 	if b_type == "hospital":
 		room_col = Color(0.56, 0.96, 0.90)
 	elif b_type == "military":
@@ -452,11 +454,14 @@ func _spawn_emergency_lights(b_type: String = "house") -> void:
 		mod.color = Color(0.28, 0.34, 0.36)
 		add_child(mod)
 	elif b_type == "shelter_defense":
-		var pl_stats: Dictionary = HideoutProgression.get_perimeter_lights_stats(GameManager.current_world_data) if GameManager else {"light_energy": 1.15}
+		var pl_stats: Dictionary = HideoutProgression.get_perimeter_lights_stats(GameManager.current_world_data) if GameManager else {"level": 0, "light_energy": 0.95}
+		var pl_lv: int = int(pl_stats.get("level", 0))
+		defense_light_mult = float(pl_stats.get("light_energy", 0.95))
+		defense_light_scale_mult = 1.0 + float(pl_lv) * 0.22
 		room_col = Color(0.95, 0.88, 0.68)
 		var d_mod := CanvasModulate.new()
 		d_mod.name = "DefenseDarkness"
-		d_mod.color = Color(0.45, 0.48, 0.54)
+		d_mod.color = Color(0.42 + float(pl_lv) * 0.09, 0.45 + float(pl_lv) * 0.09, 0.52 + float(pl_lv) * 0.08)
 		add_child(d_mod)
 
 	var light_specs := [
@@ -498,9 +503,10 @@ func _spawn_emergency_lights(b_type: String = "house") -> void:
 		var pl := PointLight2D.new()
 		pl.position = spec["pos"]
 		pl.texture = grad
-		pl.texture_scale = spec["scale"]
+		pl.texture_scale = float(spec["scale"]) * defense_light_scale_mult
 		pl.color = Color(1.0, 0.82, 0.48) if (GameManager and GameManager.raid_power_restored) else spec["color"]
-		pl.energy = float(spec["energy"]) * (1.25 if (GameManager and GameManager.raid_power_restored) else 1.0)
+		var base_e: float = float(spec["energy"]) * defense_light_mult
+		pl.energy = base_e * (1.25 if (GameManager and GameManager.raid_power_restored) else 1.0)
 		pl.height = 68.0
 		pl.shadow_enabled = true
 		pl.shadow_filter = Light2D.SHADOW_FILTER_NONE
@@ -517,7 +523,7 @@ func _spawn_emergency_lights(b_type: String = "house") -> void:
 		_flicker_lights.append({
 			"light": pl,
 			"bulb": bulb,
-			"base_energy": float(spec["energy"]),
+			"base_energy": base_e,
 			"flicker": float(spec["flicker"]),
 			"seed": float(spec["seed"])
 		})
@@ -840,7 +846,9 @@ func _on_interact_prompt(can_interact: bool, text: String) -> void:
 		var check_pos = player.global_position + Vector2.RIGHT.rotated(player.rotation) * 32.0
 		var t_pos = object_layer.local_to_map(check_pos)
 		if t_pos == exit_tile_pos:
-			if bool(building_data.get("is_sewer", false)):
+			if _is_shelter_defense and not _defense_ended:
+				final_text = "[icon:shield] [E] 쉘터 출구 (방어전 중 이탈 불가)"
+			elif bool(building_data.get("is_sewer", false)):
 				final_text = "[icon:door_exit] [E] 사다리 타고 지상으로 복귀"
 			else:
 				final_text = "[icon:door_exit] [E] 건물 밖으로 나가기"
@@ -979,15 +987,29 @@ func _setup_shelter_defense_mode() -> void:
 	_defense_overlay.draw.connect(_on_defense_overlay_draw)
 	add_child(_defense_overlay)
 
+	_setup_defense_outer_bounds()
+
+	if building_title_label:
+		if UiIconManager:
+			UiIconManager.sync_label_row_visibility(building_title_label, false)
+		else:
+			building_title_label.visible = false
+	var timer_panel := get_node_or_null("UI/HUD/RaidTimerPanel") as Control
+	if timer_panel:
+		timer_panel.offset_left = -135.0
+		timer_panel.offset_right = 135.0
+
 	var hud := get_node_or_null("UI/HUD") as Control
 	if hud:
 		_defense_hud_panel = PanelContainer.new()
 		_defense_hud_panel.name = "ShelterDefenseHUD"
+		_defense_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_defense_hud_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		_defense_hud_panel.offset_left = -240.0
-		_defense_hud_panel.offset_top = 48.0
-		_defense_hud_panel.offset_right = 240.0
-		_defense_hud_panel.offset_bottom = 86.0
+		_defense_hud_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_defense_hud_panel.offset_left = -250.0
+		_defense_hud_panel.offset_top = 62.0
+		_defense_hud_panel.offset_right = 250.0
+		_defense_hud_panel.offset_bottom = 98.0
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.10, 0.12, 0.16, 0.90)
 		sb.border_color = Color(0.95, 0.55, 0.28, 0.90)
@@ -1005,6 +1027,30 @@ func _setup_shelter_defense_mode() -> void:
 	if SoundManager:
 		SoundManager.play("repair_hammer")
 	_on_event_logged("[icon:warn] 쉘터 기지 방어전이 시작됩니다! 3개 웨이브 동안 중앙 쉘터 코어를 사수하십시오.")
+
+func _setup_defense_outer_bounds() -> void:
+	if get_node_or_null("DefenseOuterBounds") != null:
+		return
+	var map_w: float = float(int(building_data.get("width", 26))) * 32.0
+	var map_h: float = float(int(building_data.get("height", 20))) * 32.0
+	var bounds := StaticBody2D.new()
+	bounds.name = "DefenseOuterBounds"
+	bounds.collision_layer = 1
+	bounds.collision_mask = 0
+	var walls: Array = [
+		{"pos": Vector2(map_w * 0.5, -8.0), "size": Vector2(map_w + 64.0, 16.0)},
+		{"pos": Vector2(map_w * 0.5, map_h + 8.0), "size": Vector2(map_w + 64.0, 16.0)},
+		{"pos": Vector2(-8.0, map_h * 0.5), "size": Vector2(16.0, map_h + 64.0)},
+		{"pos": Vector2(map_w + 8.0, map_h * 0.5), "size": Vector2(16.0, map_h + 64.0)}
+	]
+	for w_def in walls:
+		var cs := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = w_def["size"]
+		cs.shape = rect
+		cs.position = w_def["pos"]
+		bounds.add_child(cs)
+	add_child(bounds)
 
 func _on_defense_overlay_draw() -> void:
 	if not _defense_overlay or not _is_shelter_defense:
@@ -1034,6 +1080,7 @@ func _spawn_defense_wave(wave_num: int) -> void:
 		var en := EnemyScene.instantiate()
 		en.position = sp_pos
 		en.enemy_type = type_pool[i % type_pool.size()]
+		en.ignore_faction_infighting = true
 		entities_layer.add_child(en)
 		if en.get("speed") != null:
 			en.speed = float(en.speed) * _perimeter_slow_mult
