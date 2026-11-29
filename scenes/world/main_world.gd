@@ -585,7 +585,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		elif kcode == KEY_R and not event.alt_pressed:
 			var svc_car := _get_nearby_or_active_drivable_car(72.0)
-			if svc_car and (player.get("active_vehicle") == svc_car or float(svc_car.get("fuel")) < float(svc_car.get("max_fuel")) or float(svc_car.get("hp")) < float(svc_car.get("max_hp"))):
+			if svc_car and (player.get("active_vehicle") == svc_car or _can_service_drivable_car(svc_car)):
 				_handle_vehicle_service(svc_car)
 				get_viewport().set_input_as_handled()
 
@@ -1486,21 +1486,26 @@ func _setup_vehicle_hud() -> void:
 	vehicle_hud_panel = PanelContainer.new()
 	vehicle_hud_panel.name = "VehicleHudPanel"
 	vehicle_hud_panel.visible = false
-	vehicle_hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	vehicle_hud_panel.offset_left = 260.0
-	vehicle_hud_panel.offset_right = -260.0
-	vehicle_hud_panel.offset_top = -126.0
-	vehicle_hud_panel.offset_bottom = -86.0
+	vehicle_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vehicle_hud_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	vehicle_hud_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	vehicle_hud_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	vehicle_hud_panel.offset_left = -350.0
+	vehicle_hud_panel.offset_right = 350.0
+	vehicle_hud_panel.offset_top = -178.0
+	vehicle_hud_panel.offset_bottom = -140.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.11, 0.14, 0.90)
 	sb.border_color = Color(0.32, 0.65, 0.85, 0.85)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 12.0
 	vehicle_hud_panel.add_theme_stylebox_override("panel", sb)
 	vehicle_hud_label = Label.new()
 	vehicle_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vehicle_hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	vehicle_hud_label.add_theme_font_size_override("font_size", 13)
+	vehicle_hud_label.add_theme_font_size_override("font_size", 12)
 	vehicle_hud_label.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	vehicle_hud_panel.add_child(vehicle_hud_label)
 	hud.add_child(vehicle_hud_panel)
@@ -1517,7 +1522,24 @@ func _update_vehicle_hud() -> void:
 	var f_pct: int = int(round(clampf(float(v.get("fuel")) / maxf(1.0, float(v.get("max_fuel"))), 0.0, 1.0) * 100.0))
 	var h_pct: int = int(round(clampf(float(v.get("hp")) / maxf(1.0, float(v.get("max_hp"))), 0.0, 1.0) * 100.0))
 	var hl_txt: String = "ON" if bool(v.get("headlights_on")) else "OFF"
-	vehicle_hud_label.text = "속도 %d km/h  |  연료 %d%%  |  내구도 %d%%  |  전조등 %s  ||  [E] 하차  [F] 전조등  [H] 경적  [T] 트렁크  [R] 주유/수리" % [spd_kmh, f_pct, h_pct, hl_txt]
+	vehicle_hud_label.text = "속도 %d km/h | 연료 %d%% | 내구 %d%% | 전조등 %s || [E] 하차 [F] 전조등 [H] 경적 [T] 트렁크 [R] 주유/수리" % [spd_kmh, f_pct, h_pct, hl_txt]
+
+func _has_grid_item_by_id(grid: InventoryGrid, item_id: String) -> bool:
+	if not grid:
+		return false
+	var found: Dictionary = grid.find_item_recursive_by_predicate(func(it: Dictionary) -> bool:
+		return String(it.get("id", "")) == item_id
+	)
+	return not found.is_empty()
+
+func _can_service_drivable_car(car: Node2D) -> bool:
+	if not car or not player or not player.inventory_grid:
+		return false
+	if float(car.get("fuel")) < float(car.get("max_fuel")) and _has_grid_item_by_id(player.inventory_grid, "연료통"):
+		return true
+	if float(car.get("hp")) < float(car.get("max_hp")) and (_has_grid_item_by_id(player.inventory_grid, "기계 부품") or _has_grid_item_by_id(player.inventory_grid, "고철")):
+		return true
+	return false
 
 func _consume_single_item_from_grid(grid: InventoryGrid, item_id: String) -> bool:
 	if not grid:

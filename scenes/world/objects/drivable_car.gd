@@ -221,6 +221,9 @@ func try_board(p: Node2D) -> bool:
 		return false
 	driver = p
 	_set_driver_seated_state(p, true)
+	var idet := p.get_node_or_null("InteractionDetector")
+	if idet != null and "interact_cooldown" in idet:
+		idet.interact_cooldown = maxf(float(idet.interact_cooldown), 0.35)
 	p.global_position = global_position
 	p.rotation = rotation
 	_engine_sfx_timer = 0.0
@@ -232,15 +235,53 @@ func try_board(p: Node2D) -> bool:
 		EventBus.event_logged.emit("[icon:star] 전술 차량에 탑승했습니다. (WASD 주행 / [E] 하차 / [F] 전조등 / [T] 트렁크 / [R] 보수)")
 	return true
 
+func _find_safe_dismount_position(p: Node2D) -> Vector2:
+	var candidates: Array[Vector2] = [
+		Vector2(0.0, 38.0),
+		Vector2(0.0, -38.0),
+		Vector2(-56.0, 0.0),
+		Vector2(56.0, 0.0),
+		Vector2(-46.0, 36.0),
+		Vector2(-46.0, -36.0),
+		Vector2(46.0, 36.0),
+		Vector2(46.0, -36.0)
+	]
+	if not is_inside_tree() or get_world_2d() == null or get_world_2d().direct_space_state == null:
+		return global_position + candidates[0].rotated(rotation)
+	var space_state := get_world_2d().direct_space_state
+	var excl: Array = [self]
+	if p != null and is_instance_valid(p):
+		excl.append(p)
+	var circle := CircleShape2D.new()
+	circle.radius = 14.0
+	for off in candidates:
+		var cand: Vector2 = global_position + off.rotated(rotation)
+		var ray_q := PhysicsRayQueryParameters2D.create(global_position, cand, 1, excl)
+		ray_q.collide_with_areas = false
+		if not space_state.intersect_ray(ray_q).is_empty():
+			continue
+		var shape_q := PhysicsShapeQueryParameters2D.new()
+		shape_q.shape = circle
+		shape_q.transform = Transform2D(0.0, cand)
+		shape_q.collision_mask = 1
+		shape_q.exclude = excl
+		shape_q.collide_with_areas = false
+		if space_state.intersect_shape(shape_q, 1).is_empty():
+			return cand
+	return global_position
+
 func dismount() -> void:
 	if driver == null or not is_instance_valid(driver):
 		driver = null
 		return
 	var p: Node2D = driver
 	driver = null
-	var exit_pos := global_position + Vector2(0.0, 36.0).rotated(rotation)
+	var exit_pos := _find_safe_dismount_position(p)
 	p.global_position = exit_pos
 	_set_driver_seated_state(p, false)
+	var idet := p.get_node_or_null("InteractionDetector")
+	if idet != null and "interact_cooldown" in idet:
+		idet.interact_cooldown = 0.45
 	current_speed *= 0.25
 	is_braking = false
 	if _visuals:
@@ -249,6 +290,24 @@ func dismount() -> void:
 		SoundManager.play("door_close")
 	if EventBus and EventBus.has_signal("event_logged"):
 		EventBus.event_logged.emit("[icon:door_exit] 차량에서 하차했습니다.")
+
+func take_damage(amount: float, _dir: Vector2 = Vector2.ZERO) -> void:
+	if amount <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	if SoundManager:
+		SoundManager.play("car_crash" if hp <= 0.0 else "armor_ricochet", 0.85)
+	if is_inside_tree() and get_tree() and get_tree().current_scene:
+		var ps := get_tree().current_scene.get_node_or_null("ParticleSystem")
+		if ps and ps.has_method("emit"):
+			ps.emit("spark", global_position.x, global_position.y, 6)
+	if driver != null and is_instance_valid(driver):
+		if EventBus and EventBus.has_signal("camera_shake_requested"):
+			EventBus.camera_shake_requested.emit(4.5 if hp <= 0.0 else 2.2, 0.16 if hp <= 0.0 else 0.10)
+		if hp <= 0.0:
+			if EventBus and EventBus.has_signal("event_logged"):
+				EventBus.event_logged.emit("[icon:warn] 차량 차체가 파손되어 긴급 하차했습니다!")
+			dismount()
 
 func toggle_headlights() -> bool:
 	headlights_on = not headlights_on
@@ -321,9 +380,11 @@ func _physics_process(delta: float) -> void:
 				current_speed = move_toward(current_speed, 0.0, 180.0 * delta)
 
 			if absf(current_speed) > 8.0 and absf(steer) > 0.01:
-				var speed_factor: float = clampf(absf(current_speed) / 95.0, 0.25, 1.0)
+				var abs_spd: float = absf(current_speed)
+				var speed_factor: float = clampf(abs_spd / 95.0, 0.25, 1.0)
+				var high_speed_damp: float = lerpf(1.0, 0.82, clampf((abs_spd - 220.0) / 120.0, 0.0, 1.0))
 				var rev_sign: float = -1.0 if current_speed < 0.0 else 1.0
-				rotation += steer * turn_rate * speed_factor * rev_sign * delta
+				rotation += steer * turn_rate * speed_factor * high_speed_damp * rev_sign * delta
 
 			var fuel_drain: float = (0.85 if absf(throttle) > 0.01 else 0.06) * delta
 			fuel = maxf(0.0, fuel - fuel_drain)

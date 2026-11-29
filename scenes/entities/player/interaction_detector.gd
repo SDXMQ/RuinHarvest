@@ -7,6 +7,7 @@ signal object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2i)
 var interactable_tile_pos: Vector2i = Vector2i(-1, -1)
 var interactable_type: Vector2i = Vector2i(-1, -1)
 var interact_cooldown: float = 0.0
+var _e_key_was_pressed: bool = false
 var vault_timer: float = 0.0
 const VAULT_DURATION: float = 1.0
 var objective_hold_timer: float = 0.0
@@ -30,12 +31,15 @@ func _on_player_damaged_interrupt(_amount: float, _source: String) -> void:
 func _process(delta: float) -> void:
 	if interact_cooldown > 0:
 		interact_cooldown -= delta
+	var e_pressed_now: bool = Input.is_physical_key_pressed(KEY_E)
+	var e_just_pressed: bool = (e_pressed_now and not _e_key_was_pressed) or Input.is_action_just_pressed("interact")
+	_e_key_was_pressed = e_pressed_now
 	if not player or player.hp <= 0 or bool(player.get("_is_dying")) or player.get("ui_input_blocked"):
 		interact_prompt.emit(false, "")
 		return
-	_update_interaction(delta)
+	_update_interaction(delta, e_just_pressed)
 
-func _update_interaction(delta: float) -> void:
+func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 	if player.get("active_vehicle") != null and is_instance_valid(player.get("active_vehicle")):
 		interact_prompt.emit(false, "")
 		return
@@ -136,7 +140,7 @@ func _update_interaction(delta: float) -> void:
 		interactable_type = TileManager.INTERACT_DRIVABLE_CAR
 		interactable_tile_pos = Vector2i(int(floor(closest_car.global_position.x / 32.0)), int(floor(closest_car.global_position.y / 32.0)))
 		interact_prompt.emit(true, prompt_text)
-		if interact_cooldown <= 0.0 and (Input.is_physical_key_pressed(KEY_E) or Input.is_action_just_pressed("interact")):
+		if interact_cooldown <= 0.0 and e_just_pressed:
 			interact_cooldown = 0.35
 			object_interacted.emit(closest_car.global_position, interactable_tile_pos, interactable_type)
 		return

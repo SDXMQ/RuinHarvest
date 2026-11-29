@@ -73,6 +73,14 @@ func _on_body_entered(body: Node2D) -> void:
 			ps.emit("blood", global_position.x, global_position.y, 5)
 		queue_free()
 		return
+
+	if body.is_in_group("drivable_cars"):
+		hit_targets.append(body)
+		var car_dmg = _get_effective_damage()
+		if body.has_method("take_damage"):
+			body.take_damage(car_dmg, direction)
+		queue_free()
+		return
 		
 	if body.has_method("take_damage"):
 		hit_targets.append(body)

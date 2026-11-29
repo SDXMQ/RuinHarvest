@@ -183,6 +183,9 @@ func _has_line_of_sight(target_pos: Vector2) -> bool:
 	var excl: Array = [self]
 	if is_instance_valid(target_player):
 		excl.append(target_player)
+		var p_veh: Variant = target_player.get("active_vehicle")
+		if p_veh != null and is_instance_valid(p_veh):
+			excl.append(p_veh)
 	if is_instance_valid(target_entity):
 		excl.append(target_entity)
 	ray_query.exclude = excl
@@ -551,14 +554,18 @@ func _try_attack(victim: Node2D = null) -> void:
 	else:
 		attack_timer = attack_cooldown
 		if target_node == target_player:
-			var dmg_source := "night_stalker" if enemy_type == EnemyType.NIGHT_STALKER else "zombie"
-			EventBus.player_damaged.emit(damage, dmg_source)
-			if not target_player.is_node_ready() and target_player.has_method("take_damage"):
-				target_player.take_damage(damage, dmg_source)
-			elif enemy_type == EnemyType.NIGHT_STALKER and "is_infected" in target_player and not bool(target_player.is_infected):
-				target_player.is_infected = true
-			if EventBus.has_signal("player_hit_direction"):
-				EventBus.player_hit_direction.emit(global_position)
+			var p_veh: Variant = target_player.get("active_vehicle")
+			if p_veh != null and is_instance_valid(p_veh) and p_veh.has_method("take_damage"):
+				p_veh.take_damage(damage, global_position.direction_to(p_veh.global_position))
+			else:
+				var dmg_source := "night_stalker" if enemy_type == EnemyType.NIGHT_STALKER else "zombie"
+				EventBus.player_damaged.emit(damage, dmg_source)
+				if not target_player.is_node_ready() and target_player.has_method("take_damage"):
+					target_player.take_damage(damage, dmg_source)
+				elif enemy_type == EnemyType.NIGHT_STALKER and "is_infected" in target_player and not bool(target_player.is_infected):
+					target_player.is_infected = true
+				if EventBus.has_signal("player_hit_direction"):
+					EventBus.player_hit_direction.emit(global_position)
 		elif target_node.has_method("take_damage"):
 			target_node.take_damage(damage, global_position.direction_to(target_node.global_position))
 		if SoundManager:
