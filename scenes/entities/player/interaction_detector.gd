@@ -199,8 +199,14 @@ func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 			interactable_type = tile_coords
 
 	# 도로 맨홀(DECO_MANHOLE) 지하 하수구 진입 감지
-	if not found_entity and not can_interact and chunk_manager and chunk_manager.deco_shadow_layer:
-		var deco_l: TileMapLayer = chunk_manager.deco_shadow_layer
+	var deco_l: TileMapLayer = chunk_manager.deco_shadow_layer if (chunk_manager and chunk_manager.deco_shadow_layer) else null
+	if deco_l == null and get_tree():
+		var cs_node := get_tree().current_scene
+		if cs_node and cs_node.has_node("DecoShadowLayer"):
+			deco_l = cs_node.get_node("DecoShadowLayer") as TileMapLayer
+		elif player.get_parent() and player.get_parent().get_parent() and player.get_parent().get_parent().has_node("DecoShadowLayer"):
+			deco_l = player.get_parent().get_parent().get_node("DecoShadowLayer") as TileMapLayer
+	if not found_entity and not can_interact and deco_l:
 		var under_t := deco_l.local_to_map(player.global_position)
 		var fwd_t := deco_l.local_to_map(check_pos)
 		var mh_tile := Vector2i(-1, -1)

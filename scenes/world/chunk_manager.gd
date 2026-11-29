@@ -433,8 +433,6 @@ func _place_deco_if_clear(tile_pos: Vector2i, ground_type: Vector2i) -> void:
 	elif ground_type == TileManager.TILE_ROAD:
 		if r < 0.07:
 			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_CRACKS)
-		elif r < 0.076:
-			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_MANHOLE)
 		elif r < 0.088:
 			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_DRAIN)
 		elif r < 0.112:
@@ -539,6 +537,22 @@ func load_chunk(chunk_pos: Vector2i) -> void:
 
 				if not has_cast_shadow and obj_type == Vector2i(-1, -1):
 					_place_deco_if_clear(tile_pos, tiles_arr[idx])
+
+	# 결정론적 희소 교차로 맨홀 배치 (1:2 지하 하수구 네트워크 진입점)
+	if deco_shadow_layer and generator:
+		var min_kx: int = int(floor(float(start_wx - 16) / float(WorldGenerator.MAIN_ROAD_PITCH))) - 1
+		var max_kx: int = int(ceil(float(start_wx + CHUNK_SIZE + 16) / float(WorldGenerator.MAIN_ROAD_PITCH))) + 1
+		var min_ky: int = int(floor(float(start_wy - 16) / float(WorldGenerator.MAIN_ROAD_PITCH))) - 1
+		var max_ky: int = int(ceil(float(start_wy + CHUNK_SIZE + 16) / float(WorldGenerator.MAIN_ROAD_PITCH))) + 1
+		for ky in range(min_ky, max_ky + 1):
+			for kx in range(min_kx, max_kx + 1):
+				if not generator.has_manhole_at_intersection(kx, ky):
+					continue
+				var m_tile: Vector2i = generator.get_manhole_surface_tile(kx, ky)
+				if m_tile.x >= start_wx and m_tile.x < start_wx + CHUNK_SIZE and m_tile.y >= start_wy and m_tile.y < start_wy + CHUNK_SIZE:
+					if object_layer and object_layer.get_cell_source_id(m_tile) != -1:
+						object_layer.erase_cell(m_tile)
+					deco_shadow_layer.set_cell(m_tile, 0, TileManager.DECO_MANHOLE)
 
 	# 동적 엔티티 스폰 (차량 등)
 	if chunk_data.has("entities"):

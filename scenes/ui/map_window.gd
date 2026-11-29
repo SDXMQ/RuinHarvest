@@ -21,6 +21,9 @@ var player_ref: Node2D = null
 var chunk_manager_ref: Node = null
 var recenter_btn: Button = null
 var is_panning: bool = false
+var manhole_points: Array = []
+var is_underground_mode: bool = false
+var position_scale_mult: float = 1.0
 
 signal window_closed
 
@@ -94,7 +97,33 @@ func setup(pos: Vector2, rot: float, extract_pts: Array, biome: String, boss_nod
 	
 	if info_label:
 		var explored_cnt: int = GameManager.raid_explored_cells.size() if GameManager else 0
-		info_label.text = "현재 위치: (%.1f, %.1f) | 작전 구역: %s | 탐색 구역: %d셀" % [player_pos.x, player_pos.y, current_biome, explored_cnt]
+		var mode_prefix := "[지하 1:2 연동] 지상 환산 " if is_underground_mode else "현재 "
+		info_label.text = "%s위치: (%.1f, %.1f) | 작전 구역: %s | 탐색 구역: %d셀" % [mode_prefix, player_pos.x, player_pos.y, current_biome, explored_cnt]
+	if map_canvas:
+		map_canvas.queue_redraw()
+
+func set_manhole_points(pts: Array) -> void:
+	manhole_points = pts.duplicate(true)
+	if map_canvas:
+		map_canvas.queue_redraw()
+
+func set_underground_mode(enabled: bool, pts: Array = [], p_ref: Node2D = null, scale_mult: float = 2.0) -> void:
+	is_underground_mode = enabled
+	position_scale_mult = maxf(0.1, scale_mult) if enabled else 1.0
+	if p_ref != null:
+		player_ref = p_ref
+		player_pos = p_ref.global_position * position_scale_mult
+		view_center_world = player_pos
+	if not pts.is_empty():
+		manhole_points = pts.duplicate(true)
+	var title_lbl: Label = get_node_or_null("Center/Panel/Title") as Label
+	if title_lbl and UiIconManager:
+		var t_txt := "전술 작전 지도 [지하 1:2 연동]" if is_underground_mode else "전술 작전 지도 (Tactical Map)"
+		UiIconManager.set_label_icon(title_lbl, "map", t_txt, 18, 6, true)
+	if info_label:
+		var explored_cnt: int = GameManager.raid_explored_cells.size() if GameManager else 0
+		var mode_prefix := "[지하 1:2 연동] 지상 환산 " if is_underground_mode else "현재 "
+		info_label.text = "%s위치: (%.1f, %.1f) | 작전 구역: %s | 탐색 구역: %d셀" % [mode_prefix, player_pos.x, player_pos.y, current_biome, explored_cnt]
 	if map_canvas:
 		map_canvas.queue_redraw()
 
@@ -182,10 +211,11 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var dirty := false
 	if is_instance_valid(player_ref):
-		if player_pos != player_ref.global_position or absf(player_rot - player_ref.rotation) > 0.001:
-			player_pos = player_ref.global_position
+		var tracked_pos: Vector2 = player_ref.global_position * position_scale_mult
+		if player_pos != tracked_pos or absf(player_rot - player_ref.rotation) > 0.001:
+			player_pos = tracked_pos
 			player_rot = player_ref.rotation
-			if GameManager:
+			if not is_underground_mode and GameManager:
 				GameManager.reveal_map_fog_at(player_pos)
 			dirty = true
 	if is_instance_valid(chunk_manager_ref):
@@ -196,7 +226,8 @@ func _process(_delta: float) -> void:
 		dirty = true
 	if info_label and is_instance_valid(player_ref):
 		var explored_cnt: int = GameManager.raid_explored_cells.size() if GameManager else 0
-		info_label.text = "현재 위치: (%.1f, %.1f) | 작전 구역: %s | 탐색 구역: %d셀" % [player_pos.x, player_pos.y, current_biome, explored_cnt]
+		var mode_prefix := "[지하 1:2 연동] 지상 환산 " if is_underground_mode else "현재 "
+		info_label.text = "%s위치: (%.1f, %.1f) | 작전 구역: %s | 탐색 구역: %d셀" % [mode_prefix, player_pos.x, player_pos.y, current_biome, explored_cnt]
 	if dirty and map_canvas:
 		map_canvas.queue_redraw()
 
@@ -346,6 +377,21 @@ func _on_map_draw() -> void:
 				map_canvas.draw_arc(v_pos, 8.5, 0, TAU, 14, Color(1.0, 0.9, 0.35), 1.4)
 				_draw_map_icon_and_text(ui_font, v_pos + Vector2(10, 4), String(vm.get("icon", "lock_gold")), "%s (%.0fm)" % [vm["label"], v_dist], 10, Color(1.0, 0.88, 0.32))
 
+	# 5-C. 1:2 지하 하수구 연동 맨홀 마커
+	for mh in manhole_points:
+		if not (mh is Dictionary) or not (mh.get("pos") is Vector2):
+			continue
+		var m_world: Vector2 = mh["pos"]
+		if not is_underground_mode and not is_point_revealed(m_world) and player_pos.distance_to(m_world) > 1000.0:
+			continue
+		var m_pos: Vector2 = map_origin + m_world * scale_factor
+		if m_pos.x >= -40 and m_pos.x <= w + 40 and m_pos.y >= -40 and m_pos.y <= h + 40:
+			var m_dist: float = player_pos.distance_to(m_world)
+			var s_tile: Vector2i = mh.get("surface_tile", Vector2i.ZERO)
+			map_canvas.draw_circle(m_pos, 5.0, Color(0.24, 0.88, 0.82, 0.92))
+			map_canvas.draw_arc(m_pos, 8.0, 0.0, TAU, 14, Color(0.42, 0.98, 0.90), 1.4)
+			_draw_map_icon_and_text(ui_font, m_pos + Vector2(10, 4), "bunker", "맨홀(%d,%d) %.0fm" % [s_tile.x, s_tile.y, m_dist], 10, Color(0.45, 0.95, 0.88))
+
 	# 6. 랜드마크 보스 마커 (탐색된 구역/시야 내에서만 노출)
 	if is_instance_valid(boss_entity) and boss_entity.get("hp") != null and boss_entity.hp > 0 and is_point_revealed(boss_entity.global_position):
 		var b_pos = map_origin + boss_entity.global_position * scale_factor
@@ -413,8 +459,8 @@ func _on_map_draw() -> void:
 	map_canvas.draw_string(ui_font, player_screen + Vector2(10, -6), "내 위치", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.YELLOW)
 
 	# 9. 우상단 전술 범례 (TACTICAL LEGEND) 패널
-	var leg_w = 166.0
-	var leg_h = 138.0
+	var leg_w = 172.0
+	var leg_h = 154.0
 	var leg_x = w - leg_w - 8.0
 	var leg_y = 8.0
 	map_canvas.draw_rect(Rect2(leg_x, leg_y, leg_w, leg_h), Color(0.06, 0.09, 0.07, 0.9))
@@ -425,7 +471,7 @@ func _on_map_draw() -> void:
 		{"icon": "target_blue", "text": "플레이어"},
 		{"icon": "extract", "text": "일반 탈출구 (7s)"},
 		{"icon": "vehicle", "text": "차량 탈출 (3,000 R)"},
-		{"icon": "bunker", "text": "비상 벙커 (해킹)"},
+		{"icon": "bunker", "text": "비상 벙커 / 맨홀"},
 		{"icon": "signal", "text": "필드 퀘스트 목표"},
 		{"icon": "airdrop", "text": "군용 항공 보급품"},
 		{"icon": "skull", "text": "랜드마크 보스"}

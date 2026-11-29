@@ -7,6 +7,8 @@ extends RefCounted
 const CHUNK_SIZE: int = 16
 const LOT_SIZE: int = 32 # 건물 필지 그리드 크기 (주간선 64 간격, 보조도로 32 간격과 정렬)
 const MAIN_ROAD_PITCH: int = 64
+const SEWER_SCALE: int = 2
+const SEWER_PITCH: int = 32 # 지하 하수구 1:2 축소 비율 격자 (MAIN_ROAD_PITCH / SEWER_SCALE)
 
 var noise: FastNoiseLite
 var biome_noise: FastNoiseLite
@@ -518,7 +520,7 @@ func generate_chunk(chunk_pos: Vector2i) -> Dictionary:
 			
 			if road_mask[idx] == 1:
 				var rt = tiles[idx]
-				if rt == TileManager.TILE_ROAD and abs(wx) > 8 and abs(wy) > 8:
+				if rt == TileManager.TILE_ROAD and abs(wx) > 8 and abs(wy) > 8 and not is_near_manhole(wx, wy, 2):
 					var car_roll := chunk_rng.randf()
 					if car_roll < 0.0035:
 						entities.append({
@@ -732,3 +734,76 @@ func _get_yard_fence_mask(b: Dictionary, active_buildings: Array[Dictionary], wx
 	if _is_yard_fence_line(b, active_buildings, wx - 1, wy):
 		mask |= TileManager.DIR_W
 	return mask
+
+# ==========================================================
+# 1:2 축소 비율 지하 하수구 & 희소 교차로 맨홀 좌표 연동 API
+# ==========================================================
+func has_manhole_at_intersection(kx: int, ky: int) -> bool:
+	if kx == 0 and ky == 0:
+		return true
+	var h: int = ((rng_seed ^ (kx * 73856093) ^ (ky * 19349663) ^ 0x5A17) & 0x7FFFFFFF)
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7FFFFFFF
+	return ((h >> 16) & 0xFF) < 128
+
+func get_manhole_surface_tile(kx: int, ky: int) -> Vector2i:
+	var wx: int = _get_v_highway_x0(kx, ky * MAIN_ROAD_PITCH + 1) + 1
+	var wy: int = _get_h_highway_y0(ky, wx) + 1
+	wx = _get_v_highway_x0(kx, wy) + 1
+	wy = _get_h_highway_y0(ky, wx) + 1
+	return Vector2i(wx, wy)
+
+func get_intersection_for_surface_tile(surface_tile: Vector2i) -> Vector2i:
+	var kx: int = int(round((float(surface_tile.x) - 1.5) / float(MAIN_ROAD_PITCH)))
+	var ky: int = int(round((float(surface_tile.y) - 1.5) / float(MAIN_ROAD_PITCH)))
+	return Vector2i(kx, ky)
+
+func get_manhole_sewer_tile(kx: int, ky: int) -> Vector2i:
+	return Vector2i(kx * SEWER_PITCH, ky * SEWER_PITCH)
+
+func is_near_manhole(wx: int, wy: int, radius_tiles: int = 2) -> bool:
+	var kxy: Vector2i = get_intersection_for_surface_tile(Vector2i(wx, wy))
+	if not has_manhole_at_intersection(kxy.x, kxy.y):
+		return false
+	var m_tile: Vector2i = get_manhole_surface_tile(kxy.x, kxy.y)
+	return absi(wx - m_tile.x) <= radius_tiles and absi(wy - m_tile.y) <= radius_tiles
+
+func surface_tile_to_sewer_tile(surface_tile: Vector2i) -> Vector2i:
+	var kxy: Vector2i = get_intersection_for_surface_tile(surface_tile)
+	if has_manhole_at_intersection(kxy.x, kxy.y):
+		var m_tile: Vector2i = get_manhole_surface_tile(kxy.x, kxy.y)
+		if absi(surface_tile.x - m_tile.x) <= 4 and absi(surface_tile.y - m_tile.y) <= 4:
+			return get_manhole_sewer_tile(kxy.x, kxy.y)
+	return Vector2i(int(floor(float(surface_tile.x) / float(SEWER_SCALE))), int(floor(float(surface_tile.y) / float(SEWER_SCALE))))
+
+func sewer_tile_to_surface_tile(sewer_tile: Vector2i) -> Vector2i:
+	var kx: int = int(round(float(sewer_tile.x) / float(SEWER_PITCH)))
+	var ky: int = int(round(float(sewer_tile.y) / float(SEWER_PITCH)))
+	var hub := Vector2i(kx * SEWER_PITCH, ky * SEWER_PITCH)
+	if (sewer_tile - hub).length() <= 4.0 and has_manhole_at_intersection(kx, ky):
+		return get_manhole_surface_tile(kx, ky)
+	return Vector2i(sewer_tile.x * SEWER_SCALE, sewer_tile.y * SEWER_SCALE)
+
+func get_manholes_in_surface_radius(center_world: Vector2, radius_px: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var center_tile := Vector2i(int(floor(center_world.x / 32.0)), int(floor(center_world.y / 32.0)))
+	var rad_tiles: int = int(ceil(radius_px / 32.0))
+	var min_kx: int = int(floor(float(center_tile.x - rad_tiles) / float(MAIN_ROAD_PITCH))) - 1
+	var max_kx: int = int(ceil(float(center_tile.x + rad_tiles) / float(MAIN_ROAD_PITCH))) + 1
+	var min_ky: int = int(floor(float(center_tile.y - rad_tiles) / float(MAIN_ROAD_PITCH))) - 1
+	var max_ky: int = int(ceil(float(center_tile.y + rad_tiles) / float(MAIN_ROAD_PITCH))) + 1
+	var rad_sq: float = radius_px * radius_px
+	for ky in range(min_ky, max_ky + 1):
+		for kx in range(min_kx, max_kx + 1):
+			if not has_manhole_at_intersection(kx, ky):
+				continue
+			var s_tile: Vector2i = get_manhole_surface_tile(kx, ky)
+			var w_pos := Vector2(s_tile) * 32.0 + Vector2(16.0, 16.0)
+			if w_pos.distance_squared_to(center_world) <= rad_sq:
+				out.append({
+					"kx": kx,
+					"ky": ky,
+					"surface_tile": s_tile,
+					"sewer_tile": get_manhole_sewer_tile(kx, ky),
+					"pos": w_pos
+				})
+	return out

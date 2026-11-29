@@ -1,0 +1,361 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/world/sewer_world.gd" id="1_sewer"]
+
+[sub_resource type="Environment" id="Environment_sewer"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 0.65
+glow_strength = 0.85
+glow_bloom = 0.08
+glow_hdr_threshold = 1.02
+glow_hdr_scale = 1.4
+glow_hdr_luminance_cap = 6.0
+
+[node name="SewerWorld" type="Node2D"]
+process_mode = 3
+script = ExtResource("1_sewer")
+
+[node name="VoidBackdropLayer" type="CanvasLayer" parent="."]
+layer = -10
+
+[node name="VoidRect" type="ColorRect" parent="VoidBackdropLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.015, 0.018, 0.025, 1)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sewer")
+
+[node name="DayNightModulate" type="CanvasModulate" parent="."]
+color = Color(0.28, 0.34, 0.36, 1)
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+z_index = -10
+
+[node name="WaterFxLayer" type="TileMapLayer" parent="."]
+z_index = -9
+occlusion_enabled = false
+collision_enabled = false
+
+[node name="ObjectsLayer" type="TileMapLayer" parent="."]
+y_sort_enabled = true
+
+[node name="EmergencyLights" type="Node2D" parent="."]
+z_index = 2
+
+[node name="Entities" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="HUD" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="UI/HUD"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 230.0
+offset_bottom = 220.0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/HUD/Panel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="StatusLabel" type="Label" parent="UI/HUD/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.78, 0.8)
+theme_override_font_sizes/font_size = 11
+text = "상태: 정상"
+
+[node name="StatusBadgesContainer" type="VBoxContainer" parent="UI/HUD/Panel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="BleedBadge" type="PanelContainer" parent="UI/HUD/Panel/VBox/StatusBadgesContainer"]
+visible = false
+custom_minimum_size = Vector2(182, 32)
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/HUD/Panel/VBox/StatusBadgesContainer/BleedBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.3, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "출혈 (BLEED)"
+
+[node name="FractureBadge" type="PanelContainer" parent="UI/HUD/Panel/VBox/StatusBadgesContainer"]
+visible = false
+custom_minimum_size = Vector2(182, 32)
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/HUD/Panel/VBox/StatusBadgesContainer/FractureBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.65, 0.2, 1)
+theme_override_font_sizes/font_size = 12
+text = "골절 (FRACTURE)"
+
+[node name="BiohazardBadge" type="PanelContainer" parent="UI/HUD/Panel/VBox/StatusBadgesContainer"]
+visible = false
+custom_minimum_size = Vector2(182, 32)
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UI/HUD/Panel/VBox/StatusBadgesContainer/BiohazardBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.3, 1, 0.42, 1)
+theme_override_font_sizes/font_size = 12
+text = "생체 감염 (INFECTED)"
+
+[node name="VitalsPanel" type="PanelContainer" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -225.0
+offset_top = -66.0
+offset_right = 225.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/HUD/VitalsPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="HPBar" type="ProgressBar" parent="UI/HUD/VitalsPanel/VBox"]
+custom_minimum_size = Vector2(0, 17)
+layout_mode = 2
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="Label" type="Label" parent="UI/HUD/VitalsPanel/VBox/HPBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 11
+text = "HP: 100/100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StaminaBar" type="ProgressBar" parent="UI/HUD/VitalsPanel/VBox"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="Label" type="Label" parent="UI/HUD/VitalsPanel/VBox/StaminaBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 9
+text = "STAMINA: 100/100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HBox" type="HBoxContainer" parent="UI/HUD/VitalsPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HungerBar" type="ProgressBar" parent="UI/HUD/VitalsPanel/VBox/HBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="Label" type="Label" parent="UI/HUD/VitalsPanel/VBox/HBox/HungerBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 10
+text = "허기 100%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ThirstBar" type="ProgressBar" parent="UI/HUD/VitalsPanel/VBox/HBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="Label" type="Label" parent="UI/HUD/VitalsPanel/VBox/HBox/ThirstBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 10
+text = "갈증 100%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RaidTimerPanel" type="Panel" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -80.0
+offset_top = 15.0
+offset_right = 80.0
+offset_bottom = 55.0
+grow_horizontal = 2
+
+[node name="RaidTimerLabel" type="Label" parent="UI/HUD/RaidTimerPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.9, 0.9, 0.2, 1)
+theme_override_font_sizes/font_size = 18
+text = "탈출 시간: 05:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BuildingTitle" type="Label" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -180.0
+offset_top = 65.0
+offset_right = 180.0
+offset_bottom = 95.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.42, 0.95, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "지하 하수구 네트워크"
+horizontal_alignment = 1
+
+[node name="InteractPrompt" type="Label" parent="UI/HUD"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = 40.0
+offset_right = 140.0
+offset_bottom = 70.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.5, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 18
+text = "[E] 상호작용"
+horizontal_alignment = 1
+
+[node name="EventLog" type="VBoxContainer" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 20.0
+offset_top = -50.0
+offset_right = 420.0
+offset_bottom = 250.0
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="PauseMenu" type="Control" parent="UI"]
+process_mode = 2
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="UI/PauseMenu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="CenterPanel" type="Panel" parent="UI/PauseMenu"]
+custom_minimum_size = Vector2(320, 320)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -160.0
+offset_top = -160.0
+offset_right = 160.0
+offset_bottom = 160.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UI/PauseMenu/CenterPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_top = 30.0
+offset_right = -30.0
+offset_bottom = -30.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="UI/PauseMenu/CenterPanel/VBoxContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "일시 정지"
+horizontal_alignment = 1
+
+[node name="ResumeBtn" type="Button" parent="UI/PauseMenu/CenterPanel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "계속하기 (Resume)"
+
+[node name="ExitBtn" type="Button" parent="UI/PauseMenu/CenterPanel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "은신처로 복귀 (탈출)"

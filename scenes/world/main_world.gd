@@ -453,6 +453,25 @@ func _get_random_spawn_pos() -> Vector2:
 
 func _spawn_extraction_zones() -> void:
 	extraction_points_data.clear()
+	var saved_pts: Array = []
+	if GameManager and GameManager.current_world_data is Dictionary and GameManager.current_world_data.get("raid_extraction_points") is Array:
+		saved_pts = GameManager.current_world_data["raid_extraction_points"]
+	if not saved_pts.is_empty():
+		for cfg in saved_pts:
+			if not (cfg is Dictionary):
+				continue
+			var pos: Vector2 = cfg.get("pos", Vector2.ZERO)
+			var zone = ExtractionZoneScene.instantiate()
+			zone.position = pos
+			zone.extraction_type = int(cfg.get("type", 0))
+			zone.zone_name = String(cfg.get("name", "탈출 지점"))
+			zone.extract_time = float(cfg.get("extract_time", 7.0))
+			zone.extract_progress.connect(_on_extract_progress)
+			zone.extract_cancelled.connect(_on_extract_cancelled)
+			add_child(zone)
+			extraction_points_data.append(cfg.duplicate(true))
+		return
+
 	var base_angle = randf() * TAU
 	var angles = [
 		base_angle,
@@ -502,6 +521,8 @@ func _spawn_extraction_zones() -> void:
 			"extract_time": zone.extract_time,
 			"desc": cfg["desc"]
 		})
+	if GameManager and GameManager.current_world_data is Dictionary:
+		GameManager.current_world_data["raid_extraction_points"] = extraction_points_data.duplicate(true)
 
 func _on_extract_progress(cur: float, max_t: float) -> void:
 	if extract_bar:
@@ -821,6 +842,8 @@ func _open_map_window() -> void:
 		
 	var chunks_dict = chunk_manager.loaded_chunks if chunk_manager else {}
 	current_map_window.setup(player.global_position, player.rotation, extraction_points_data, biome, boss_entity, airdrop_points_data, field_objectives, chunks_dict, player, chunk_manager)
+	if chunk_manager and chunk_manager.generator:
+		current_map_window.set_manhole_points(chunk_manager.generator.get_manholes_in_surface_radius(player.global_position, 2800.0))
 	if is_instance_valid(player):
 		player.ui_input_blocked = _has_open_modal_window()
 	current_map_window.window_closed.connect(func():
@@ -1621,18 +1644,22 @@ func _enter_manhole_sewer(manhole_tile: Vector2i) -> void:
 			"painkiller_damage_reduction": player.painkiller_damage_reduction,
 			"flashlight_enabled": player.flashlight_enabled
 		}
-	var ret_pos: Vector2 = player.global_position if player else Vector2(manhole_tile) * 32.0 + Vector2(16.0, 16.0)
-	var sewer_seed: int = int(abs(manhole_tile.x * 73856093 ^ manhole_tile.y * 19349663)) + 17
-	GameManager.current_world_data["current_interior"] = {
-		"type": "sewer",
-		"seed": sewer_seed,
-		"return_pos": ret_pos,
-		"entry_kind": "manhole"
+	if not extraction_points_data.is_empty():
+		GameManager.current_world_data["raid_extraction_points"] = extraction_points_data.duplicate(true)
+	var entry_sewer_tile := Vector2i(int(floor(float(manhole_tile.x) / 2.0)), int(floor(float(manhole_tile.y) / 2.0)))
+	var w_seed: int = int(GameManager.current_world_data.get("world_seed", 1))
+	if chunk_manager and chunk_manager.generator:
+		entry_sewer_tile = chunk_manager.generator.surface_tile_to_sewer_tile(manhole_tile)
+		w_seed = chunk_manager.generator.rng_seed
+	GameManager.current_world_data["current_sewer"] = {
+		"entry_surface_tile": manhole_tile,
+		"entry_sewer_tile": entry_sewer_tile,
+		"world_seed": w_seed
 	}
 	if TransitionManager:
-		TransitionManager.change_scene("res://scenes/interior/building_interior_scene.tscn", "fade", 0.35)
+		TransitionManager.change_scene("res://scenes/world/sewer_world.tscn", "fade", 0.35)
 	elif get_tree():
-		get_tree().change_scene_to_file("res://scenes/interior/building_interior_scene.tscn")
+		get_tree().change_scene_to_file("res://scenes/world/sewer_world.tscn")
 
 func _open_inventory_window(target_inv: Inventory = null, title: String = "") -> void:
 	if is_instance_valid(current_inventory_window): return
