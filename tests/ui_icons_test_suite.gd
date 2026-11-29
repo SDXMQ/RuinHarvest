@@ -259,6 +259,8 @@ func _test_scene_smoke_instantiation() -> void:
 		"res://scenes/hideout/hideout.tscn",
 		"res://scenes/world/main_world.tscn",
 		"res://scenes/interior/building_interior_scene.tscn",
+		"res://scenes/world/sewer_world.tscn",
+		"res://scenes/tutorial/tutorial_raid.tscn",
 	]
 
 	for spath in packed_paths:
@@ -295,3 +297,16 @@ func _test_scene_smoke_instantiation() -> void:
 		srw.queue_free()
 	_assert(srw != null, "ShootingRangeWindow instantiates cleanly")
 	await get_tree().process_frame
+
+	for win_info in [
+		{"path": "res://scenes/ui/patch_notes_window.gd", "label": "PatchNotesWindow"},
+		{"path": "res://scenes/ui/version_manager_window.gd", "label": "VersionManagerWindow"},
+	]:
+		var w_script: GDScript = load(win_info["path"]) as GDScript
+		var w_node: Node = w_script.new() if w_script != null else null
+		if w_node != null:
+			add_child(w_node)
+			await get_tree().process_frame
+			w_node.queue_free()
+		_assert(w_node != null, "%s instantiates cleanly" % win_info["label"])
+		await get_tree().process_frame

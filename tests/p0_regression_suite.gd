@@ -59,6 +59,16 @@ func _cleanup_temp_saves() -> void:
 		if s != "" and SaveManager:
 			SaveManager.delete_save(s)
 	_temp_saves.clear()
+	if SaveManager and DirAccess.dir_exists_absolute(SaveManager.LEGACY_BACKUP_DIR):
+		var bk_dir := DirAccess.open(SaveManager.LEGACY_BACKUP_DIR)
+		if bk_dir:
+			bk_dir.list_dir_begin()
+			var fname := bk_dir.get_next()
+			while fname != "":
+				if fname.begins_with("p0_legacy_"):
+					bk_dir.remove(fname)
+				fname = bk_dir.get_next()
+			bk_dir.list_dir_end()
 
 func _find_button_by_text(node: Node, target_text: String) -> Button:
 	if node is Button and String((node as Button).text).contains(target_text):
@@ -84,6 +94,7 @@ func run_all() -> void:
 	await _test_issue5_minor_fixes_regressions()
 	await _test_issue6_features_regressions()
 	await _test_playtest_tc01_to_tc08_fixes()
+	await _test_v201_features_regressions()
 	await _test_permadeath_returns_to_main_menu()
 
 	_cleanup_temp_saves()
@@ -1501,6 +1512,186 @@ func _test_playtest_tc01_to_tc08_fixes() -> void:
 	def_s2.queue_free()
 	root.size = orig_win_size
 	await get_tree().process_frame
+
+# ------------------------------------------------------------
+# 10B. v2.0.1 Features Regressions (Version, 1:2 Sewer, PatchNotes, Legacy, Tutorial)
+# ------------------------------------------------------------
+func _test_v201_features_regressions() -> void:
+	print("-- [P0 Test 10B] v2.0.1 Features (Version, 1:2 Sewer, PatchNotes, Legacy, Tutorial) --")
+	var root := get_tree().root
+	var orig_win_size := root.size
+
+	var saved_auto_upd: bool = GameSettings.auto_update_enabled if GameSettings else true
+	var saved_pinned: String = GameSettings.pinned_version_tag if GameSettings else ""
+	var saved_seen_patch: String = GameSettings.last_seen_patch_version if GameSettings else ""
+	var saved_tut_done: bool = GameSettings.tutorial_completed if GameSettings else false
+
+	# 1. Central Version Management (2.0.1) & Main Menu Layout
+	var VerUtils = load("res://systems/version_utils.gd")
+	_assert(VerUtils.get_app_version() == "2.0.1", "VersionUtils.get_app_version() returns '2.0.1'")
+	_assert(VerUtils.get_version_tag() == "v2.0.1", "VersionUtils.get_version_tag() returns 'v2.0.1'")
+	var footer_live: String = VerUtils.get_build_footer_text("")
+	var footer_pinned: String = VerUtils.get_build_footer_text("v1.9.0")
+	_assert(footer_live.contains("v2.0.1") and footer_pinned.contains("v1.9.0"), "VersionUtils.get_build_footer_text formats normal & legacy pinned footers")
+
+	var main_menu_scene: PackedScene = load("res://scenes/main_menu/main_menu.tscn") as PackedScene
+	var menu_layout_ok := true
+	for sz in [Vector2i(1024, 600), Vector2i(1280, 720)]:
+		root.size = sz
+		await get_tree().process_frame
+		var mm := main_menu_scene.instantiate() as Control
+		root.add_child(mm)
+		await get_tree().process_frame
+		var flbl := mm.get_node_or_null("FooterLabel") as Label
+		var mframe := mm.get_node_or_null("MenuFrame") as Control
+		var tut_btn := mm.get_node_or_null("VBoxContainer/TutorialButton") as Button
+		var pn_btn := mm.get_node_or_null("VBoxContainer/PatchNotesButton") as Button
+		var q_btn := mm.get_node_or_null("VBoxContainer/QuitButton") as Button
+		if not flbl or not flbl.text.contains("2.0.1") or not tut_btn or not pn_btn or not q_btn or not mframe:
+			menu_layout_ok = false
+		else:
+			var mf_r := mframe.get_global_rect()
+			var qb_r := q_btn.get_global_rect()
+			if pn_btn.get_global_rect().intersects(qb_r) or qb_r.end.y > mf_r.end.y + 4.0:
+				menu_layout_ok = false
+		mm.queue_free()
+		await get_tree().process_frame
+	root.size = orig_win_size
+	_assert(menu_layout_ok, "MainMenu footer displays 2.0.1 and Tutorial/PatchNotes buttons fit cleanly at 1024x600 & 1280x720")
+
+	# 2. 1:2 Scale Continuous Underground Sewer & Sparse Surface Manholes
+	var wg := WorldGenerator.new(42)
+	_assert(wg.has_manhole_at_intersection(0, 0), "WorldGenerator guarantees spawn intersection (0, 0) has a manhole")
+	var mh_count: int = 0
+	for iy in range(-5, 6):
+		for ix in range(-5, 6):
+			if wg.has_manhole_at_intersection(ix, iy):
+				mh_count += 1
+	_assert(mh_count > 0 and mh_count < 121, "Surface road manholes are sparse (%d / 121 intersections)" % mh_count)
+	var surf0: Vector2i = wg.get_manhole_surface_tile(0, 0)
+	var sew0: Vector2i = wg.get_manhole_sewer_tile(0, 0)
+	_assert(sew0 == wg.surface_tile_to_sewer_tile(surf0), "Surface manhole maps 1:2 cleanly to sewer hub tile")
+
+	GameManager.current_world_data = _make_test_world_data("normal")
+	GameManager.current_world_data["world_seed"] = 42
+	GameManager.current_world_data["current_sewer"] = {
+		"world_seed": 42,
+		"entry_sewer_tile": sew0,
+		"entry_surface_tile": surf0
+	}
+	var sewer_scene: PackedScene = load("res://scenes/world/sewer_world.tscn") as PackedScene
+	var sw := sewer_scene.instantiate() as Node2D
+	root.add_child(sw)
+	await get_tree().process_frame
+	var sw_ladders: Dictionary = sw.get("ladder_tiles") as Dictionary
+	var linked_surf_ok := false
+	for lt in sw_ladders.keys():
+		if sw_ladders[lt].get("surface_tile", Vector2i(-999, -999)) == surf0:
+			linked_surf_ok = true
+			break
+	_assert(linked_surf_ok, "SewerWorld hub ladder links to exact surface manhole tile %s" % str(surf0))
+	sw.call("_open_map_window")
+	await get_tree().process_frame
+	var mw = sw.get("current_map_window")
+	_assert(
+		mw != null and bool(mw.get("is_underground_mode")) and is_equal_approx(float(mw.get("position_scale_mult")), 2.0) and not (mw.get("manhole_points") as Array).is_empty(),
+		"SewerWorld MapWindow enables 2x underground scaling and manhole markers"
+	)
+	if mw != null and mw.has_method("_on_close_pressed"):
+		mw.call("_on_close_pressed")
+	sw.queue_free()
+	await get_tree().process_frame
+
+	# 3. In-Game Patch Notes System
+	var PnData = load("res://systems/patch_notes_data.gd")
+	var local_notes: Array = PnData.get_local_patch_notes()
+	_assert(not local_notes.is_empty() and String(local_notes[0].get("version", "")) == "2.0.1", "PatchNotesData local catalog leads with v2.0.1")
+	var merged: Array = PnData.merge_github_releases(local_notes, [{"tag_name": "v2.0.2-rc1", "name": "Test Release", "body": "- Mock fix", "published_at": "2026-12-01T00:00:00Z"}])
+	_assert(merged.size() >= local_notes.size() + 1 and String(merged[0].get("tag", "")) == "v2.0.2-rc1" and String(merged[0].get("version", "")) == "2.0.2", "PatchNotesData.merge_github_releases sorts newest release first")
+	var PnWinScript = load("res://scenes/ui/patch_notes_window.gd")
+	var pn_win := PnWinScript.new() as Control
+	root.add_child(pn_win)
+	await get_tree().process_frame
+	pn_win.call("_on_close_pressed")
+	await get_tree().process_frame
+	_assert(GameSettings.last_seen_patch_version == "2.0.1", "Closing PatchNotesWindow marks GameSettings.last_seen_patch_version = '2.0.1'")
+
+	# 4. Legacy Version Retention, Pinning & Save Auto-Backup
+	var UpdHelper = load("res://systems/self_updater_helper.gd")
+	var ps1_upd: String = UpdHelper.build_apply_update_ps1(1234, "C:\\Game\\RuinHarvest", "C:\\Temp\\upd.zip", "RuinHarvest.zip", "v2.0.1", "2.0.1", "C:\\Temp\\upd.ps1", "v2.0.0")
+	var ps1_rst: String = UpdHelper.build_restore_legacy_ps1(1234, "C:\\Game\\RuinHarvest", "C:\\Game\\RuinHarvest\\legacy\\v2.0.0", "v2.0.0", "2.0.0", "C:\\Temp\\rst.ps1")
+	_assert(ps1_upd.contains("legacy") and ps1_upd.contains("Select-Object -Skip 5") and ps1_rst.contains("RuinHarvest.exe"), "SelfUpdaterHelper scripts archive previous build to legacy/ (keep 5) and restore legacy exe")
+	_assert(UpdHelper.sanitize_tag_folder("v2.0.0:beta") == "v2.0.0_beta", "SelfUpdaterHelper.sanitize_tag_folder strips unsafe path chars")
+	var mock_rels: Array = [{"tag_name": "v1.9.0"}, {"tag_name": "v2.0.1"}]
+	_assert(UpdHelper.select_release_by_tag(mock_rels, "1.9.0").get("tag_name", "") == "v1.9.0", "SelfUpdaterHelper.select_release_by_tag matches pinned version")
+
+	GameSettings.pinned_version_tag = "v2.0.0"
+	GameSettings.auto_update_enabled = false
+	var boot_scene: PackedScene = load("res://scenes/main_menu/boot_update_screen.tscn") as PackedScene
+	var boot_inst := boot_scene.instantiate()
+	_assert(bool(boot_inst.call("_should_skip_update_check")) and boot_inst.has_method("_on_keep_legacy_pressed") and boot_inst.has_method("_on_pin_legacy_pressed"), "BootUpdateScreen skips auto-update when legacy pinned/disabled and exposes legacy choice callbacks")
+	boot_inst.free()
+
+	SaveManager.ensure_save_dir()
+	var legacy_slot := "p0_legacy_v1_test.json"
+	_temp_saves.append(legacy_slot)
+	_temp_saves.append("p0_legacy_v1_restored.json")
+	var legacy_path := SaveManager.SAVE_DIR + "/" + legacy_slot
+	var lf := FileAccess.open(legacy_path, FileAccess.WRITE)
+	lf.store_string(JSON.stringify({"world_name": "LegacyWorld", "save_version": 1, "game_version": "1.9.0", "current_day": 3, "player": {"rubles": 7777}}))
+	lf.close()
+	var migrated_data: Dictionary = SaveManager.load_game(legacy_slot)
+	var bks: Array = SaveManager.get_legacy_save_backups()
+	var bk_fname := ""
+	for bk in bks:
+		if bk is Dictionary and String(bk.get("filename", "")).begins_with("p0_legacy_v1_test"):
+			bk_fname = String(bk.get("filename", ""))
+			break
+	var bk_restored: bool = bk_fname != "" and SaveManager.restore_legacy_backup(bk_fname, "p0_legacy_v1_restored.json")
+	_assert(String(migrated_data.get("legacy_origin_version", "")) == "1.9.0" and bk_fname != "" and bk_restored, "SaveManager auto-backs up legacy v1 save before migration and restores backup")
+
+	# 5. Interactive 6-Step Tutorial & Save Isolation
+	var before_saves: Array = SaveManager.get_save_files()
+	var sentinel_world := {"sentinel": "keep_me_intact", "player": {"rubles": 99999}}
+	GameManager.current_world_data = sentinel_world.duplicate(true)
+	GameManager.current_save_slot = "sentinel_slot.json"
+
+	var tut_scene: PackedScene = load("res://scenes/tutorial/tutorial_raid.tscn") as PackedScene
+	var tut := tut_scene.instantiate() as Node2D
+	root.add_child(tut)
+	await get_tree().process_frame
+	var tut_p := tut.get("player") as CharacterBody2D
+	_assert(int(tut.call("get_step_index")) == 0 and int(tut.call("get_step_count")) == 6 and tut_p != null, "TutorialRaid starts at step 0/6 with active player")
+
+	tut_p.hp = 5.0
+	tut_p.global_position += Vector2(96.0, 0.0)
+	tut_p.is_sprinting = true
+	await get_tree().process_frame
+	_assert(tut_p.hp >= 25.0 and int(tut.call("get_step_index")) >= 1, "TutorialRaid enforces HP >= 25 safety floor and advances step 0 -> 1 on move + sprint")
+
+	tut.call("complete_all_steps_for_test")
+	await get_tree().process_frame
+	_assert(bool(tut.call("is_tutorial_completed")) and tut.get_node_or_null("UI/TutorialCompletionOverlay") != null, "TutorialRaid completion marks tutorial done and shows completion overlay")
+
+	tut.queue_free()
+	await get_tree().process_frame
+	var after_saves: Array = SaveManager.get_save_files()
+	_assert(
+		GameManager.current_save_slot == "sentinel_slot.json"
+		and String(GameManager.current_world_data.get("sentinel", "")) == "keep_me_intact"
+		and before_saves.size() == after_saves.size(),
+		"TutorialRaid exit restores pre-existing world data & save slot without modifying save files"
+	)
+
+	# Restore user's GameSettings & clean test backups
+	if GameSettings:
+		GameSettings.auto_update_enabled = saved_auto_upd
+		GameSettings.pinned_version_tag = saved_pinned
+		GameSettings.last_seen_patch_version = saved_seen_patch
+		GameSettings.tutorial_completed = saved_tut_done
+		GameSettings.save_settings()
+	GameManager.current_world_data = {}
+	GameManager.current_save_slot = ""
 
 # ------------------------------------------------------------
 # 11. Permadeath Returns to MAIN_MENU (Run Last)
