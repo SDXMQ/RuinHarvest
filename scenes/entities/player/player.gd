@@ -27,6 +27,7 @@ var channel_timer: float = 0.0
 var channel_duration: float = 0.0
 var channel_item_name: String = ""
 var channel_on_complete: Callable = Callable()
+var channel_cancel_on_move: bool = false
 
 var inventory_grid: InventoryGrid
 
@@ -387,7 +388,7 @@ static func get_channeling_duration_for(item_id: String, item_data: Dictionary =
 		return 2.0
 	return 2.0
 
-func start_channeling(duration: float, item_name: String, on_complete_callable: Callable) -> void:
+func start_channeling(duration: float, item_name: String, on_complete_callable: Callable, cancel_on_move: bool = false) -> void:
 	if is_channeling:
 		cancel_channeling()
 	is_channeling = true
@@ -395,6 +396,7 @@ func start_channeling(duration: float, item_name: String, on_complete_callable: 
 	channel_timer = 0.0
 	channel_item_name = item_name
 	channel_on_complete = on_complete_callable
+	channel_cancel_on_move = cancel_on_move
 	channel_started.emit(channel_duration, item_name)
 	channel_progress.emit(0.0, channel_duration)
 
@@ -405,6 +407,7 @@ func cancel_channeling() -> void:
 	channel_timer = 0.0
 	channel_duration = 0.0
 	channel_on_complete = Callable()
+	channel_cancel_on_move = false
 	var prev_name = channel_item_name
 	channel_item_name = ""
 	channel_cancelled.emit()
@@ -418,6 +421,7 @@ func complete_channeling() -> void:
 	channel_timer = 0.0
 	channel_duration = 0.0
 	channel_item_name = ""
+	channel_cancel_on_move = false
 	var cb = channel_on_complete
 	channel_on_complete = Callable()
 	if cb.is_valid():
@@ -629,6 +633,8 @@ func _handle_movement(delta: float) -> void:
 	if input_vector.y == 0: input_vector.y = int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
 	var move_mode: int = GameSettings.movement_mode if GameSettings else 0
 	input_vector = compute_movement_direction(input_vector, rotation, move_mode)
+	if is_channeling and channel_cancel_on_move and input_vector.length_squared() > 0.01:
+		cancel_channeling()
 	
 	is_crouching = Input.is_action_pressed("crouch") or Input.is_physical_key_pressed(KEY_CTRL)
 	is_sprinting = Input.is_action_pressed("sprint") or Input.is_physical_key_pressed(KEY_SHIFT)

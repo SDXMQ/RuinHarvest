@@ -219,16 +219,19 @@ static func on_channel_progress(player: Node, channeling_bar: ProgressBar, chann
 	if quickslot_hbox and player:
 		var ratio := current / maxf(0.01, total)
 		var item_str: String = String(player.channel_item_name)
-		var slot_key := "6"
+		var slot_key := ""
 		if item_str.contains("붕대") or item_str.contains("지혈"):
 			slot_key = "5"
-		elif item_str.contains("구급") or item_str.contains("키트") or item_str.contains("부목"):
+		elif item_str.contains("구급") or item_str.contains("키트") or item_str.contains("부목") or item_str.contains("진통") or item_str.contains("항생") or item_str.contains("치료"):
 			slot_key = "6"
 		elif item_str.contains("생수") or item_str.contains("물") or item_str.contains("음료") or item_str.contains("커피") or item_str.contains("드링크"):
 			slot_key = "8"
 		elif item_str.contains("식량") or item_str.contains("통조림") or item_str.contains("고기") or item_str.contains("빵") or item_str.contains("에너지바") or item_str.contains("농작물"):
 			slot_key = "7"
-		HudTacticalHelper.update_channeling_sweep(quickslot_hbox, slot_key, ratio)
+		if slot_key != "":
+			HudTacticalHelper.update_channeling_sweep(quickslot_hbox, slot_key, ratio)
+		else:
+			HudTacticalHelper.update_channeling_sweep(quickslot_hbox, "clear", 0.0)
 
 static func on_channel_finished(channeling_bar: ProgressBar, quickslot_hbox: Control, refresh_cb: Callable) -> void:
 	if channeling_bar:

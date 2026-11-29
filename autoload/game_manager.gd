@@ -343,6 +343,7 @@ func start_raid() -> void:
 	reset_raid_map_fog()
 	if current_world_data is Dictionary:
 		current_world_data["raid_power_restored"] = false
+		current_world_data.erase("raid_drivable_cars")
 		var ws_raw = current_world_data.get("world_settings", {})
 		var ws_raid: Dictionary = ws_raw if ws_raw is Dictionary else {}
 		if ws_raid.has("raid_duration_minutes"):
@@ -356,6 +357,8 @@ var last_raid_result: Dictionary = {}
 
 func end_raid(result: String, looted_items: Array = []) -> void:
 	reset_raid_map_fog()
+	if current_world_data is Dictionary:
+		current_world_data.erase("raid_drivable_cars")
 	if looted_items.is_empty():
 		var cur_scene = get_tree().current_scene if get_tree() else null
 		if cur_scene and cur_scene.has_method("get_backpack_items"):

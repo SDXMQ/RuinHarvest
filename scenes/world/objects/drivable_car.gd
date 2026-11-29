@@ -20,6 +20,8 @@ var headlights_on: bool = false
 var is_braking: bool = false
 var driver: Node2D = null
 var trunk_inventory: Inventory = null
+var spawn_key: Variant = null
+var skip_default_trunk_loot: bool = false
 
 var _car_spr: Sprite2D = null
 var _visuals: Node2D = null
@@ -123,6 +125,8 @@ func _setup_trunk_inventory() -> void:
 	trunk_inventory.max_slots = 8
 	trunk_inventory.clear()
 	add_child(trunk_inventory)
+	if skip_default_trunk_loot:
+		return
 	# 기본 비상 트렁크 보급품 배치
 	if randf() < 0.65:
 		trunk_inventory.add_item("연료통", 1)
@@ -130,6 +134,49 @@ func _setup_trunk_inventory() -> void:
 		trunk_inventory.add_item("고철", randi_range(1, 3))
 	if randf() < 0.45:
 		trunk_inventory.add_item("구급상자", 1)
+
+func to_state_dict() -> Dictionary:
+	var trunk_copy: Array = []
+	if trunk_inventory != null and trunk_inventory.items is Array:
+		for slot in trunk_inventory.items:
+			trunk_copy.append(slot.duplicate(true) if slot is Dictionary else null)
+	return {
+		"pos": global_position,
+		"rotation": rotation,
+		"fuel": fuel,
+		"max_fuel": max_fuel,
+		"hp": hp,
+		"max_hp": max_hp,
+		"headlights_on": headlights_on,
+		"spawn_key": spawn_key,
+		"trunk_items": trunk_copy
+	}
+
+func apply_state_dict(d: Dictionary) -> void:
+	if d.has("pos") and d["pos"] is Vector2:
+		position = d["pos"]
+	if d.has("rotation"):
+		rotation_angle = float(d["rotation"])
+		rotation = rotation_angle
+	if d.has("max_fuel"):
+		max_fuel = maxf(1.0, float(d["max_fuel"]))
+	if d.has("fuel"):
+		fuel = clampf(float(d["fuel"]), 0.0, max_fuel)
+	if d.has("max_hp"):
+		max_hp = maxf(1.0, float(d["max_hp"]))
+	if d.has("hp"):
+		hp = clampf(float(d["hp"]), 0.0, max_hp)
+	if d.has("spawn_key"):
+		spawn_key = d["spawn_key"]
+	headlights_on = bool(d.get("headlights_on", false))
+	if _headlight_left:
+		_headlight_left.enabled = headlights_on
+	if _headlight_right:
+		_headlight_right.enabled = headlights_on
+	if trunk_inventory != null and d.get("trunk_items") is Array:
+		trunk_inventory.load_items(d["trunk_items"])
+	if _visuals:
+		_visuals.queue_redraw()
 
 func _on_visuals_draw() -> void:
 	if _visuals == null:

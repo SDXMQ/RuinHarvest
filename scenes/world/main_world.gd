@@ -333,9 +333,13 @@ func _ready() -> void:
 	chunk_manager.chunk_loaded.connect(_on_chunk_loaded)
 	chunk_manager.chunk_unloaded.connect(_on_chunk_unloaded)
 	
+	if is_returning_from_interior:
+		_register_saved_drivable_car_keys()
 	# 초기 청크 로드
 	chunk_manager.update_chunks(player.global_position)
-	if not is_returning_from_interior:
+	if is_returning_from_interior:
+		_restore_raid_drivable_cars()
+	else:
 		_spawn_starter_drivable_car()
 	_setup_vehicle_hud()
 	if GameManager:
@@ -1182,7 +1186,7 @@ func _on_object_interacted(world_pos: Vector2, tile_pos: Vector2i, type: Vector2
 			var cap_tile: Vector2i = tile_pos
 			player.start_channeling(1.2, "맨홀 뚜껑 개방", func():
 				_enter_manhole_sewer(cap_tile)
-			)
+			, true)
 		return
 
 	if type == Vector2i(3, 1): # Crate
@@ -1428,11 +1432,52 @@ func _spawn_starter_drivable_car() -> void:
 								best_world = Vector2(t) * 32.0 + Vector2(16.0, 16.0)
 								found_road = true
 	var dcar := DrivableCarScript.new()
+	dcar.spawn_key = "starter"
 	dcar.position = best_world
 	dcar.rotation_angle = 0.0
 	entities_layer.add_child(dcar)
 	if found_road and EventBus and EventBus.has_signal("event_logged"):
 		EventBus.event_logged.emit("[icon:star] 인근 도로에 주행 가능한 전술 SUV 차량이 대기 중입니다.")
+
+func _save_raid_drivable_cars() -> void:
+	if not GameManager or not (GameManager.current_world_data is Dictionary) or not is_inside_tree() or get_tree() == null:
+		return
+	var saved_cars: Array = []
+	for dc in get_tree().get_nodes_in_group("drivable_cars"):
+		if is_instance_valid(dc) and dc.has_method("to_state_dict"):
+			saved_cars.append(dc.to_state_dict())
+	GameManager.current_world_data["raid_drivable_cars"] = saved_cars
+
+func _register_saved_drivable_car_keys() -> void:
+	if not GameManager or not (GameManager.current_world_data is Dictionary) or not chunk_manager:
+		return
+	var saved_raw: Variant = GameManager.current_world_data.get("raid_drivable_cars", [])
+	if not (saved_raw is Array):
+		return
+	for entry in saved_raw:
+		if entry is Dictionary:
+			var sk: Variant = entry.get("spawn_key", null)
+			if sk is Vector2i and "_spawned_drivable_keys" in chunk_manager:
+				chunk_manager._spawned_drivable_keys[sk] = true
+
+func _restore_raid_drivable_cars() -> void:
+	if not GameManager or not (GameManager.current_world_data is Dictionary) or not entities_layer:
+		return
+	var saved_raw: Variant = GameManager.current_world_data.get("raid_drivable_cars", [])
+	GameManager.current_world_data.erase("raid_drivable_cars")
+	if not (saved_raw is Array):
+		return
+	for entry in saved_raw:
+		if not (entry is Dictionary):
+			continue
+		var dcar := DrivableCarScript.new()
+		dcar.skip_default_trunk_loot = true
+		if entry.get("pos") is Vector2:
+			dcar.position = entry["pos"]
+		dcar.rotation_angle = float(entry.get("rotation", 0.0))
+		entities_layer.add_child(dcar)
+		if dcar.has_method("apply_state_dict"):
+			dcar.apply_state_dict(entry)
 
 func _setup_vehicle_hud() -> void:
 	var hud := get_node_or_null("UI/HUD") as Control
@@ -1534,6 +1579,7 @@ func _handle_vehicle_service(car: Node2D) -> void:
 func _enter_manhole_sewer(manhole_tile: Vector2i) -> void:
 	if not GameManager:
 		return
+	_save_raid_drivable_cars()
 	if not GameManager.current_world_data.has("player") or not (GameManager.current_world_data["player"] is Dictionary):
 		GameManager.current_world_data["player"] = {}
 	GameManager.current_world_data["player"]["inventory"] = get_backpack_items()

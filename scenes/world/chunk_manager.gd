@@ -433,9 +433,9 @@ func _place_deco_if_clear(tile_pos: Vector2i, ground_type: Vector2i) -> void:
 	elif ground_type == TileManager.TILE_ROAD:
 		if r < 0.07:
 			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_CRACKS)
-		elif r < 0.082:
+		elif r < 0.076:
 			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_MANHOLE)
-		elif r < 0.092:
+		elif r < 0.088:
 			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_DRAIN)
 		elif r < 0.112:
 			deco_shadow_layer.set_cell(tile_pos, 0, TileManager.DECO_PUDDLE)
@@ -557,6 +557,7 @@ func load_chunk(chunk_pos: Vector2i) -> void:
 				if not _spawned_drivable_keys.has(d_key):
 					_spawned_drivable_keys[d_key] = true
 					var dcar := DrivableCarScript.new()
+					dcar.spawn_key = d_key
 					dcar.position = Vector2(ent_data["wx"] * TILE_SIZE + TILE_SIZE/2.0, ent_data["wy"] * TILE_SIZE + TILE_SIZE/2.0)
 					dcar.rotation_angle = float(ent_data.get("rotation", 0.0))
 					if ent_container:
