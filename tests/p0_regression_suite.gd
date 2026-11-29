@@ -83,6 +83,7 @@ func run_all() -> void:
 	await _test_issue4_play_feedback_regressions()
 	await _test_issue5_minor_fixes_regressions()
 	await _test_issue6_features_regressions()
+	await _test_playtest_tc01_to_tc08_fixes()
 	await _test_permadeath_returns_to_main_menu()
 
 	_cleanup_temp_saves()
@@ -1193,6 +1194,312 @@ func _test_issue6_features_regressions() -> void:
 	var def_map: Dictionary = BuildingInterior.generate_interior("shelter_defense", 777, {"trap_level": 1, "trap_count": 2})
 	_assert(bool(def_map.get("is_shelter_defense", false)) and (def_map.get("trap_zones", []) as Array).size() == 2 and (def_map.get("breach_spawns", []) as Array).size() == 4, "Issue#6 Stage9: BuildingInterior.generate_interior('shelter_defense') builds 4 breach lanes and 2 trap zones")
 	d_pgrid.queue_free()
+	await get_tree().process_frame
+
+# ------------------------------------------------------------
+# 10C. Playtest TC-01 ~ TC-08 Bugfix Regressions
+# ------------------------------------------------------------
+func _test_playtest_tc01_to_tc08_fixes() -> void:
+	print("-- [P0 Test 9C] Playtest TC-01 ~ TC-08 Bugfix Regressions --")
+	var root: Window = get_tree().get_root()
+	var orig_win_size: Vector2i = root.size
+
+	# 1. TC-03 (FAIL-1): ExtractionZone collision_mask detects Player (layer=2)
+	var ez: Area2D = (load("res://scenes/world/extraction_zone.tscn") as PackedScene).instantiate() as Area2D
+	var p_ez: CharacterBody2D = (load("res://scenes/entities/player/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	ez.position = Vector2(600.0, 400.0)
+	p_ez.position = Vector2(610.0, 400.0)
+	root.add_child(ez)
+	root.add_child(p_ez)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	_assert(ez.collision_mask == 3 and (ez.collision_mask & p_ez.collision_layer) != 0 and bool(ez.get("player_inside")), "TC-03 FAIL-1: ExtractionZone(mask=3) detects Player(layer=2) and starts extraction")
+	ez.queue_free()
+	p_ez.queue_free()
+	await get_tree().process_frame
+
+	# 2. TC-04: footstep_grass SFX audible RMS without clipping
+	var grass_wav: AudioStreamWAV = SoundManager.get_sound("footstep_grass")
+	var g_rms: float = 0.0
+	var g_peak: float = 0.0
+	if grass_wav and grass_wav.data.size() >= 2:
+		var samples: int = grass_wav.data.size() / 2
+		var sum_sq: float = 0.0
+		for si in range(samples):
+			var sv: float = float(grass_wav.data.decode_s16(si * 2)) / 32767.0
+			sum_sq += sv * sv
+			g_peak = maxf(g_peak, absf(sv))
+		g_rms = sqrt(sum_sq / float(maxi(1, samples)))
+	_assert(g_rms >= 0.012 and g_peak < 0.99, "TC-04: footstep_grass has audible RMS (%.4f) and zero clipping (peak=%.4f)" % [g_rms, g_peak])
+
+	# 3. TC-01: Gas mask preserves skin/hair, full helmet puts hair overlay under head sprite
+	var p_vis_node: CharacterBody2D = (load("res://scenes/entities/player/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	root.add_child(p_vis_node)
+	await get_tree().process_frame
+	var vis: Node2D = p_vis_node.get_node_or_null("Visuals") as Node2D
+	vis.call("apply_appearance", {"gender": "female", "skin_idx": 3, "hair_style": 2, "hair_color": 1, "outfit_color": 0})
+	p_vis_node.equipment["helmet"] = {"id": "방독면", "amount": 1}
+	vis.call("_sync_pixel_layers")
+	var head_spr: Sprite2D = vis.get("_head_spr") as Sprite2D
+	var hair_ov: Node2D = vis.get("_hair_overlay") as Node2D
+	var gm_skin_ok: bool = head_spr != null and not head_spr.modulate.is_equal_approx(Color.WHITE)
+	var gm_hair_z_ok: bool = hair_ov != null and hair_ov.z_index == 6
+	p_vis_node.equipment["helmet"] = {"id": "1레벨 헬멧", "amount": 1}
+	vis.call("_sync_pixel_layers")
+	var helm_hair_z_ok: bool = hair_ov != null and head_spr != null and hair_ov.z_index < head_spr.z_index
+	_assert(gm_skin_ok and gm_hair_z_ok and helm_hair_z_ok, "TC-01: Gas mask preserves skin/hair (z=6), full helmet moves hair behind helmet (z<head)")
+	p_vis_node.queue_free()
+	await get_tree().process_frame
+
+	# 4. TC-05 (FAIL-5) & TC-08 (FAIL-3): Hideout market secure-zone exclusion + DefenseButton/ProgressionTab text & layout
+	var ho_data: Dictionary = _make_test_world_data("normal")
+	ho_data["current_day"] = 3
+	ho_data["player"]["rubles"] = 25000
+	HideoutProgression.ensure_shelter_defense_state(ho_data)["integrity"] = 70.0
+	ho_data["player"]["inventory"] = [
+		{"uid": "sec_item_1", "id": "고철", "amount": 1, "x": 0, "y": 0, "w": 1, "h": 1, "rotated": false},
+		{"uid": "norm_item_1", "id": "고철", "amount": 1, "x": 2, "y": 0, "w": 1, "h": 1, "rotated": false},
+		{"uid": "wood_item_1", "id": "나무", "amount": 5, "x": 3, "y": 0, "w": 1, "h": 1, "rotated": false}
+	]
+	GameManager.current_world_data = ho_data
+	var ho_scene: Control = (load("res://scenes/hideout/hideout.tscn") as PackedScene).instantiate() as Control
+	root.add_child(ho_scene)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var market_helper: Script = load("res://scenes/hideout/components/hideout_market_helper.gd") as Script
+	market_helper.call("select_all_filtered_market_items", ho_scene)
+	var m_sel: Dictionary = ho_scene.get("market_selected_uids") as Dictionary
+	_assert(not m_sel.has("sec_item_1") and m_sel.has("norm_item_1"), "TC-05 FAIL-5: Market Select-All excludes 2x2 SECURE item while selecting normal item")
+
+	var def_btn: Button = ho_scene.get("defense_button") as Button
+	var raid_btn: Button = ho_scene.get_node_or_null("BottomBar/RaidButton") as Button
+	var menu_btn: Button = ho_scene.get_node_or_null("BottomBar/MenuButton") as Button
+	var def_btn_text_ok: bool = def_btn != null and def_btn.text.strip_edges() != "" and def_btn.text.contains("방어")
+	var def_btn_no_overlap: bool = true
+	for sz in [Vector2i(1024, 600), Vector2i(1280, 720)]:
+		ho_scene.set_size(Vector2(sz))
+		await get_tree().process_frame
+		if def_btn and raid_btn and def_btn.get_global_rect().intersects(raid_btn.get_global_rect()):
+			def_btn_no_overlap = false
+		if def_btn and menu_btn and def_btn.get_global_rect().intersects(menu_btn.get_global_rect()):
+			def_btn_no_overlap = false
+	var blank_prog_btns: int = 0
+	var prog_tab: Node = ho_scene.get_node_or_null("CenterArea/TabContainer/ProgressionTab")
+	if prog_tab:
+		var stack: Array[Node] = [prog_tab]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is Button and (cur as Button).text.strip_edges() == "":
+				blank_prog_btns += 1
+			for ch in cur.get_children():
+				stack.append(ch)
+	_assert(def_btn_text_ok and def_btn_no_overlap and blank_prog_btns == 0, "TC-08 FAIL-3: DefenseButton & ProgressionTab buttons have non-empty text and zero overlap (blank=%d)" % blank_prog_btns)
+	ho_scene.queue_free()
+	await get_tree().process_frame
+
+	# 5. TC-06 (FAIL-6): Manhole channeling cancels on movement & skips quickslot 6 sweep; consumable keeps walk-slow
+	var p_ch: CharacterBody2D = (load("res://scenes/entities/player/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	root.add_child(p_ch)
+	await get_tree().process_frame
+	p_ch.call("start_channeling", 1.2, "맨홀 뚜껑 개방", func(): pass, true)
+	var ev_d_down := InputEventKey.new()
+	ev_d_down.physical_keycode = KEY_D
+	ev_d_down.pressed = true
+	Input.parse_input_event(ev_d_down)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var manhole_cancelled: bool = not bool(p_ch.get("is_channeling"))
+	var ev_d_up := InputEventKey.new()
+	ev_d_up.physical_keycode = KEY_D
+	ev_d_up.pressed = false
+	Input.parse_input_event(ev_d_up)
+	await get_tree().physics_frame
+
+	p_ch.call("start_channeling", 2.0, "붕대", func(): pass, false)
+	Input.parse_input_event(ev_d_down)
+	await get_tree().physics_frame
+	var consumable_kept: bool = bool(p_ch.get("is_channeling"))
+	Input.parse_input_event(ev_d_up)
+	p_ch.call("cancel_channeling")
+	await get_tree().physics_frame
+	_assert(manhole_cancelled and consumable_kept, "TC-06 FAIL-6: Manhole channeling cancels on movement while consumable channeling preserves walk-slow")
+	p_ch.queue_free()
+	await get_tree().process_frame
+
+	# 6. TC-07 (FAIL-2 + Wall Dismount + Hull Bullet Damage + State Save/Restore)
+	var dcar_script: Script = load("res://scenes/world/objects/drivable_car.gd") as Script
+	var car_t: CharacterBody2D = dcar_script.new() as CharacterBody2D
+	car_t.position = Vector2(500.0, 500.0)
+	var p_car: CharacterBody2D = (load("res://scenes/entities/player/player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	p_car.position = Vector2(500.0, 520.0)
+	root.add_child(car_t)
+	root.add_child(p_car)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+	car_t.call("try_board", p_car)
+	var idet_c: Node = p_car.get_node_or_null("InteractionDetector")
+	if idet_c:
+		idet_c.set("interact_cooldown", 0.0)
+	var ev_e_down := InputEventKey.new()
+	ev_e_down.physical_keycode = KEY_E
+	ev_e_down.pressed = true
+	Input.parse_input_event(ev_e_down)
+	p_car._unhandled_input(ev_e_down)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var dismount_stayed_out: bool = p_car.get("active_vehicle") == null and car_t.get("driver") == null
+	var ev_e_up := InputEventKey.new()
+	ev_e_up.physical_keycode = KEY_E
+	ev_e_up.pressed = false
+	Input.parse_input_event(ev_e_up)
+	await get_tree().process_frame
+	_assert(dismount_stayed_out, "TC-07 FAIL-2: Pressing [E] dismounts vehicle without same-frame re-boarding")
+
+	# Wall-adjacent dismount must avoid right-side wall
+	var wall_blk := StaticBody2D.new()
+	wall_blk.collision_layer = 1
+	wall_blk.position = Vector2(500.0, 536.0)
+	var w_cs := CollisionShape2D.new()
+	var w_rect := RectangleShape2D.new()
+	w_rect.size = Vector2(120.0, 24.0)
+	w_cs.shape = w_rect
+	wall_blk.add_child(w_cs)
+	root.add_child(wall_blk)
+	await get_tree().physics_frame
+	car_t.call("try_board", p_car)
+	car_t.call("dismount")
+	_assert(p_car.global_position.y < 520.0, "TC-07: Wall-adjacent dismount avoids blocked right side (y=%.1f)" % p_car.global_position.y)
+	wall_blk.queue_free()
+	await get_tree().process_frame
+
+	# Enemy bullet damages hull only; destroying hull forces dismount
+	car_t.set("hp", 40.0)
+	p_car.hp = 100.0
+	car_t.call("try_board", p_car)
+	var b_en: Area2D = (load("res://scenes/entities/projectiles/bullet.tscn") as PackedScene).instantiate() as Area2D
+	root.add_child(b_en)
+	b_en.call("setup", car_t.global_position, Vector2.RIGHT, 25.0, 400.0, 1, "enemies", 600.0)
+	b_en.call("_on_body_entered", car_t)
+	var hull_dmg_only: bool = is_equal_approx(float(car_t.get("hp")), 15.0) and is_equal_approx(p_car.hp, 100.0) and car_t.get("driver") == p_car
+	var b_en2: Area2D = (load("res://scenes/entities/projectiles/bullet.tscn") as PackedScene).instantiate() as Area2D
+	root.add_child(b_en2)
+	b_en2.call("setup", car_t.global_position, Vector2.RIGHT, 25.0, 400.0, 1, "enemies", 600.0)
+	b_en2.call("_on_body_entered", car_t)
+	var destroyed_ejected: bool = is_equal_approx(float(car_t.get("hp")), 0.0) and car_t.get("driver") == null and p_car.get("active_vehicle") == null
+	_assert(hull_dmg_only and destroyed_ejected, "TC-07: Enemy bullets damage car hull only (driver hp=100) and force dismount when hull reaches 0")
+
+	# Vehicle state & trunk serialization round-trip
+	car_t.set("fuel", 33.5)
+	car_t.set("hp", 145.0)
+	car_t.set("headlights_on", true)
+	var t_inv: Inventory = car_t.get("trunk_inventory") as Inventory
+	t_inv.clear()
+	t_inv.add_item("금괴", 2)
+	var car_state: Dictionary = car_t.call("to_state_dict") as Dictionary
+	var car_restored: CharacterBody2D = dcar_script.new() as CharacterBody2D
+	car_restored.set("skip_default_trunk_loot", true)
+	root.add_child(car_restored)
+	await get_tree().process_frame
+	car_restored.call("apply_state_dict", car_state)
+	var rest_inv: Inventory = car_restored.get("trunk_inventory") as Inventory
+	_assert(is_equal_approx(float(car_restored.get("fuel")), 33.5) and is_equal_approx(float(car_restored.get("hp")), 145.0) and rest_inv.get_item_count("금괴") == 2, "TC-06/07: DrivableCar state and trunk items round-trip cleanly across interior transitions")
+	car_t.queue_free()
+	car_restored.queue_free()
+	p_car.queue_free()
+	await get_tree().process_frame
+
+	# 7. TC-07 MainWorld [R] reload compatibility & VehicleHudPanel zero-overlap across resolutions
+	var mw_data: Dictionary = _make_test_world_data("normal")
+	mw_data["player"]["inventory"] = [{"uid": "ammo_r1", "id": "5.56mm", "amount": 30, "x": 0, "y": 0, "w": 1, "h": 1, "rotated": false}]
+	GameManager.current_world_data = mw_data
+	var mw_v: Node2D = (load("res://scenes/world/main_world.tscn") as PackedScene).instantiate() as Node2D
+	root.add_child(mw_v)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var v_car: Node2D = get_tree().get_first_node_in_group("drivable_cars") as Node2D
+	var p_mw: CharacterBody2D = mw_v.get("player") as CharacterBody2D
+	var can_svc_no_mat: bool = bool(mw_v.call("_can_service_drivable_car", v_car)) if v_car else true
+	var can_svc_with_fuel: bool = false
+	if v_car and p_mw and p_mw.inventory_grid:
+		p_mw.inventory_grid.auto_add_item("연료통", 1)
+		can_svc_with_fuel = bool(mw_v.call("_can_service_drivable_car", v_car))
+	if v_car and p_mw:
+		v_car.call("try_board", p_mw)
+		mw_v.call("_update_vehicle_hud")
+	var v_hud: Control = mw_v.get("vehicle_hud_panel") as Control
+	var qs_bar: Control = mw_v.get("quickslot_bar") as Control
+	var wp_bar: Control = mw_v.get("weapon_panel") as Control
+	var hud_ctrl: Control = mw_v.get_node_or_null("UI/HUD") as Control
+	var vhud_no_overlap: bool = v_hud != null and v_hud.visible
+	var vhud_diag: String = ""
+	for vp_sz in [Vector2(1024, 600), Vector2(1280, 720), Vector2(1920, 1080)]:
+		if hud_ctrl:
+			hud_ctrl.set_size(vp_sz)
+		await get_tree().process_frame
+		if v_hud and qs_bar and v_hud.get_global_rect().intersects(qs_bar.get_global_rect()):
+			vhud_no_overlap = false
+			vhud_diag += " QS@%s(v=%s,q=%s)" % [str(vp_sz), str(v_hud.get_global_rect()), str(qs_bar.get_global_rect())]
+		if v_hud and wp_bar and v_hud.get_global_rect().intersects(wp_bar.get_global_rect()):
+			vhud_no_overlap = false
+			vhud_diag += " WP@%s(v=%s,w=%s)" % [str(vp_sz), str(v_hud.get_global_rect()), str(wp_bar.get_global_rect())]
+	_assert(not can_svc_no_mat and can_svc_with_fuel and vhud_no_overlap, "TC-07: On-foot [R] respects service materials (no_mat=%s with_fuel=%s) and VehicleHudPanel has zero overlap at 1024/1280/1920 (diag=%s)" % [str(can_svc_no_mat), str(can_svc_with_fuel), vhud_diag])
+	mw_v.queue_free()
+	await get_tree().process_frame
+
+	# 8. TC-08 (FAIL-4 + Defense HUD + Infighting + Perimeter Lights)
+	var def_w0: Dictionary = _make_test_world_data("normal")
+	def_w0["current_interior"] = {"type": "shelter_defense", "seed": 42, "entry_kind": "shelter_defense"}
+	GameManager.current_world_data = def_w0
+	var def_s0: Node2D = (load("res://scenes/interior/building_interior_scene.tscn") as PackedScene).instantiate() as Node2D
+	root.add_child(def_s0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var obj_l0: TileMapLayer = def_s0.get("object_layer") as TileMapLayer
+	var ex_pos0: Vector2i = def_s0.get("exit_tile_pos")
+	var ex_atlas0: Vector2i = obj_l0.get_cell_atlas_coords(ex_pos0) if obj_l0 else Vector2i(-1, -1)
+	var has_bounds0: bool = def_s0.get_node_or_null("DefenseOuterBounds") != null
+	var d_hud0: Control = def_s0.get("_defense_hud_panel") as Control
+	var r_timer0: Control = def_s0.get_node_or_null("UI/HUD/RaidTimerPanel") as Control
+	var d_hud_ok: bool = d_hud0 != null and r_timer0 != null and not d_hud0.get_global_rect().intersects(r_timer0.get_global_rect())
+	var fl0: Array = def_s0.get("_flicker_lights") as Array
+	var base_e0: float = float(fl0[0]["base_energy"]) if not fl0.is_empty() else 0.0
+	var mod0: CanvasModulate = def_s0.get_node_or_null("DefenseDarkness") as CanvasModulate
+	var mod0_r: float = mod0.color.r if mod0 else 0.0
+	# Spawn Wave 2 and confirm no faction infighting
+	def_s0.call("_spawn_defense_wave", 2)
+	await get_tree().process_frame
+	var no_infight_ok: bool = true
+	var scav_en: Node2D = null
+	for en in get_tree().get_nodes_in_group("enemies"):
+		if not bool(en.get("ignore_faction_infighting")):
+			no_infight_ok = false
+		if bool(en.get("is_ranged_human")):
+			scav_en = en as Node2D
+	if scav_en != null and scav_en.has_method("_scan_hostile_target"):
+		var tgt: Node2D = scav_en.call("_scan_hostile_target") as Node2D
+		if tgt != null and tgt.is_in_group("enemies"):
+			no_infight_ok = false
+	_assert(TileManager.is_door_closed(ex_atlas0) and has_bounds0 and d_hud_ok and no_infight_ok, "TC-08 FAIL-4: Defense exit door placed, outer bounds active, top HUD non-overlapping, wave enemies ignore infighting")
+	def_s0.queue_free()
+	await get_tree().process_frame
+
+	# Perimeter lights Lv.2 visibly brighter than Lv.0
+	var def_w2: Dictionary = _make_test_world_data("normal")
+	HideoutProgression.ensure_shelter_defense_state(def_w2)["defenses"]["perimeter_lights"] = 2
+	def_w2["current_interior"] = {"type": "shelter_defense", "seed": 42, "entry_kind": "shelter_defense"}
+	GameManager.current_world_data = def_w2
+	var def_s2: Node2D = (load("res://scenes/interior/building_interior_scene.tscn") as PackedScene).instantiate() as Node2D
+	root.add_child(def_s2)
+	await get_tree().process_frame
+	var fl2: Array = def_s2.get("_flicker_lights") as Array
+	var base_e2: float = float(fl2[0]["base_energy"]) if not fl2.is_empty() else 0.0
+	var mod2: CanvasModulate = def_s2.get_node_or_null("DefenseDarkness") as CanvasModulate
+	var mod2_r: float = mod2.color.r if mod2 else 0.0
+	_assert(base_e2 > base_e0 and mod2_r > mod0_r, "TC-08: perimeter_lights Lv.2 brightens DefenseDarkness (%.2f>%.2f) and lights (%.2f>%.2f)" % [mod2_r, mod0_r, base_e2, base_e0])
+	def_s2.queue_free()
+	root.size = orig_win_size
 	await get_tree().process_frame
 
 # ------------------------------------------------------------
