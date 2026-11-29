@@ -17,7 +17,22 @@ func _ready() -> void:
 		UiIconManager.set_label_icon(title_label, "save", "", 18, 6)
 		UiIconManager.apply_button_icon(open_folder_btn, "folder", "", 16)
 		UiIconManager.apply_button_icon(refresh_btn, "refresh", "", 16)
+	_setup_legacy_backup_button()
 	_refresh_slots()
+
+func _setup_legacy_backup_button() -> void:
+	var footer := get_node_or_null("Center/Panel/VBox/Footer") as HBoxContainer
+	if not footer or footer.has_node("LegacyBackupBtn"):
+		return
+	var bk_btn := Button.new()
+	bk_btn.name = "LegacyBackupBtn"
+	bk_btn.text = "레거시 백업"
+	bk_btn.custom_minimum_size = Vector2(125, 36)
+	if UiIconManager:
+		UiIconManager.set_button(bk_btn, "shield", "레거시 백업", 15)
+	bk_btn.pressed.connect(_open_legacy_backups_dialog)
+	footer.add_child(bk_btn)
+	footer.move_child(bk_btn, 1)
 
 func _refresh_slots() -> void:
 	for child in slots_container.get_children():
@@ -53,12 +68,14 @@ func _create_save_slot_card(info: Dictionary) -> Control:
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(vbox)
 	
-	# 상단 타이틀 라벨 (월드명, 일차, 난이도)
+	# 상단 타이틀 라벨 (월드명, 일차, 난이도, 버전 배지)
 	var title_lbl = Label.new()
 	var w_name = info.get("world_name", "새 월드")
 	var day = info.get("day", 1)
 	var diff = info.get("difficulty", "normal")
-	title_lbl.text = "%s (Day %d) [%s]" % [w_name, day, diff.to_upper()]
+	var g_ver: String = String(info.get("game_version", "1.x"))
+	var ver_badge: String = g_ver if g_ver.begins_with("v") else ("v" + g_ver)
+	title_lbl.text = "%s (Day %d) [%s] (%s)" % [w_name, day, diff.to_upper(), ver_badge]
 	title_lbl.add_theme_font_size_override("font_size", 14)
 	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
 	vbox.add_child(title_lbl)
@@ -127,6 +144,73 @@ func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause"):
 		_on_close_pressed()
 		get_viewport().set_input_as_handled()
+
+func _open_legacy_backups_dialog() -> void:
+	if get_node_or_null("LegacyBackupOverlay") != null:
+		return
+	if SoundManager: SoundManager.play("menu_select")
+	var overlay := ColorRect.new()
+	overlay.name = "LegacyBackupOverlay"
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.02, 0.03, 0.04, 0.80)
+	add_child(overlay)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -260.0
+	panel.offset_top = -190.0
+	panel.offset_right = 260.0
+	panel.offset_bottom = 190.0
+	overlay.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	var hdr := Label.new()
+	hdr.text = "자동 보존된 레거시 세이브 백업 (legacy_backups)"
+	hdr.add_theme_font_size_override("font_size", 15)
+	hdr.add_theme_color_override("font_color", Color(0.65, 0.90, 1.0))
+	vbox.add_child(hdr)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+	var list_vb := VBoxContainer.new()
+	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 6)
+	scroll.add_child(list_vb)
+
+	var backups: Array = SaveManager.get_legacy_save_backups()
+	if backups.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "자동 백업된 구버전 세이브가 아직 없습니다."
+		list_vb.add_child(empty_l)
+	else:
+		for bk in backups:
+			var row := HBoxContainer.new()
+			var lbl := Label.new()
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.text = "%s (Day %d | %s)" % [String(bk.get("world_name", "")), int(bk.get("day", 1)), String(bk.get("game_version", ""))]
+			row.add_child(lbl)
+			var r_btn := Button.new()
+			r_btn.text = "복원"
+			r_btn.custom_minimum_size = Vector2(72, 30)
+			var cap_fname: String = String(bk.get("filename", ""))
+			r_btn.pressed.connect(func():
+				if SaveManager.restore_legacy_backup(cap_fname):
+					if SoundManager: SoundManager.play("menu_select")
+					overlay.queue_free()
+					_refresh_slots()
+			)
+			row.add_child(r_btn)
+			list_vb.add_child(row)
+
+	var close_b := Button.new()
+	close_b.text = "닫기"
+	close_b.custom_minimum_size = Vector2(0, 34)
+	close_b.pressed.connect(func(): overlay.queue_free())
+	vbox.add_child(close_b)
 
 func _on_close_pressed() -> void:
 	if SoundManager: SoundManager.play("menu_select")

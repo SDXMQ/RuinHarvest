@@ -29,12 +29,17 @@ var _local_version_info: Dictionary = {}
 var _pending_tag: String = ""
 var _pending_asset: Dictionary = {}
 var _download_path: String = ""
+var _choice_vbox: VBoxContainer = null
+var _update_now_btn: Button = null
+var _keep_legacy_btn: Button = null
+var _pin_legacy_btn: Button = null
 
 
 func _ready() -> void:
 	retry_button.pressed.connect(_on_retry_pressed)
 	open_release_button.pressed.connect(_on_open_release_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	_setup_update_choice_controls()
 
 	_apply_localized_button_texts()
 	_local_version_info = _load_local_version_info()
@@ -44,6 +49,36 @@ func _ready() -> void:
 		return
 
 	_start_version_check()
+
+func _setup_update_choice_controls() -> void:
+	var vbox := get_node_or_null("UpdateFrame/Margin/VBox") as VBoxContainer
+	if not vbox or _choice_vbox != null:
+		return
+	_choice_vbox = VBoxContainer.new()
+	_choice_vbox.name = "ChoiceVBox"
+	_choice_vbox.visible = false
+	_choice_vbox.add_theme_constant_override("separation", 8)
+
+	_update_now_btn = Button.new()
+	_update_now_btn.custom_minimum_size = Vector2(0, 36)
+	_update_now_btn.theme_type_variation = &"PrimaryButton"
+	_update_now_btn.text = _tr("update_now_btn")
+	_update_now_btn.pressed.connect(_on_update_now_pressed)
+	_choice_vbox.add_child(_update_now_btn)
+
+	_keep_legacy_btn = Button.new()
+	_keep_legacy_btn.custom_minimum_size = Vector2(0, 34)
+	_keep_legacy_btn.text = _tr("update_keep_legacy_btn")
+	_keep_legacy_btn.pressed.connect(_on_keep_legacy_pressed)
+	_choice_vbox.add_child(_keep_legacy_btn)
+
+	_pin_legacy_btn = Button.new()
+	_pin_legacy_btn.custom_minimum_size = Vector2(0, 34)
+	_pin_legacy_btn.text = _tr("update_pin_legacy_btn")
+	_pin_legacy_btn.pressed.connect(_on_pin_legacy_pressed)
+	_choice_vbox.add_child(_pin_legacy_btn)
+
+	vbox.add_child(_choice_vbox)
 
 
 func _process(_delta: float) -> void:
@@ -62,6 +97,8 @@ func _process(_delta: float) -> void:
 
 
 func _should_skip_update_check() -> bool:
+	if GameSettings and (not GameSettings.auto_update_enabled or GameSettings.pinned_version_tag.strip_edges() != ""):
+		return true
 	if OS.has_feature("editor"):
 		return true
 	if DisplayServer.get_name() == "headless":
@@ -178,14 +215,44 @@ func _on_check_request_completed(result: int, response_code: int, _headers: Pack
 
 	var cur_display: String = local_tag if local_tag != "" else ("v" + local_ver)
 	version_label.text = _tr("update_found", [remote_tag, cur_display])
-	status_label.text = _tr("update_mandatory_desc")
+	status_label.text = _tr("update_choice_desc")
 	buttons_hbox.visible = false
+	progress_bar.visible = false
+	if _choice_vbox:
+		var frame := get_node_or_null("UpdateFrame") as Control
+		if frame:
+			frame.offset_top = -195.0
+			frame.offset_bottom = 195.0
+		_choice_vbox.visible = true
+	else:
+		if not _is_install_dir_writable():
+			_show_update_error(_tr("update_not_writable"))
+			return
+		_start_asset_download(selected_asset)
 
+func _on_update_now_pressed() -> void:
+	if SoundManager: SoundManager.play("menu_select")
+	if _choice_vbox:
+		_choice_vbox.visible = false
 	if not _is_install_dir_writable():
 		_show_update_error(_tr("update_not_writable"))
 		return
+	progress_bar.visible = true
+	status_label.text = _tr("update_mandatory_desc")
+	_start_asset_download(_pending_asset)
 
-	_start_asset_download(selected_asset)
+func _on_keep_legacy_pressed() -> void:
+	if SoundManager: SoundManager.play("menu_select")
+	_proceed_to_main_menu()
+
+func _on_pin_legacy_pressed() -> void:
+	if SoundManager: SoundManager.play("menu_select")
+	var local_tag: String = String(_local_version_info.get("tag_name", VersionUtils.get_version_tag()))
+	if GameSettings:
+		GameSettings.pinned_version_tag = local_tag
+		GameSettings.auto_update_enabled = false
+		GameSettings.save_settings()
+	_proceed_to_main_menu()
 
 
 func _select_windows_asset(assets: Array) -> Dictionary:
@@ -272,7 +339,8 @@ func _launch_self_update_and_quit() -> void:
 		asset_name,
 		_pending_tag,
 		clean_ver,
-		script_path
+		script_path,
+		String(_local_version_info.get("tag_name", ""))
 	)
 
 	var sf := FileAccess.open(script_path, FileAccess.WRITE)
@@ -307,7 +375,8 @@ func _build_apply_update_ps1(
 	asset_name: String,
 	remote_tag: String,
 	clean_ver: String,
-	self_script: String
+	self_script: String,
+	prev_tag: String = ""
 ) -> String:
 	return SelfUpdaterHelper.build_apply_update_ps1(
 		old_pid,
@@ -316,7 +385,8 @@ func _build_apply_update_ps1(
 		asset_name,
 		remote_tag,
 		clean_ver,
-		self_script
+		self_script,
+		prev_tag
 	)
 
 

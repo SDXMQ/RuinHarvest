@@ -98,6 +98,71 @@ static func esc_ps(val: String) -> String:
 	return val.replace("'", "''")
 
 
+static func sanitize_tag_folder(tag_str: String) -> String:
+	var s: String = tag_str.strip_edges()
+	for bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", " "]:
+		s = s.replace(bad, "_")
+	return s if s != "" else "v_legacy"
+
+
+static func list_local_legacy_backups(install_dir: String = "") -> Array[Dictionary]:
+	var base_dir: String = install_dir.strip_edges()
+	if base_dir == "":
+		base_dir = OS.get_executable_path().get_base_dir()
+	var legacy_root: String = base_dir.path_join("legacy")
+	var out: Array[Dictionary] = []
+	if not DirAccess.dir_exists_absolute(legacy_root):
+		return out
+	var da := DirAccess.open(legacy_root)
+	if da == null:
+		return out
+	da.list_dir_begin()
+	var entry_name: String = da.get_next()
+	while entry_name != "":
+		if da.current_is_dir() and not entry_name.begins_with("."):
+			var sub_dir: String = legacy_root.path_join(entry_name)
+			var exe_path: String = sub_dir.path_join("RuinHarvest.exe")
+			if FileAccess.file_exists(exe_path):
+				var tag_name: String = entry_name
+				var ver_str: String = VersionUtils.normalize_version(entry_name)
+				var vjson_path: String = sub_dir.path_join("version.json")
+				if FileAccess.file_exists(vjson_path):
+					var vf := FileAccess.open(vjson_path, FileAccess.READ)
+					if vf:
+						var parsed: Variant = JSON.parse_string(vf.get_as_text().trim_prefix("\ufeff"))
+						vf.close()
+						if parsed is Dictionary:
+							var pt := String(parsed.get("tag_name", "")).strip_edges()
+							var pv := String(parsed.get("version", "")).strip_edges()
+							if pt != "":
+								tag_name = pt
+							if pv != "":
+								ver_str = pv
+				out.append({
+					"tag_name": tag_name,
+					"version": ver_str if ver_str != "" else "1.0.0",
+					"dir": sub_dir,
+					"exe_path": exe_path
+				})
+		entry_name = da.get_next()
+	da.list_dir_end()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return VersionUtils.compare_versions(String(a.get("version", "0.0.0")), String(b.get("version", "0.0.0"))) > 0
+	)
+	return out
+
+
+static func select_release_by_tag(releases: Array, target_tag: String) -> Dictionary:
+	var norm_target: String = VersionUtils.normalize_version(target_tag)
+	for rel in releases:
+		if not (rel is Dictionary) or bool(rel.get("draft", false)):
+			continue
+		var r_tag: String = String(rel.get("tag_name", "")).strip_edges()
+		if r_tag.to_lower() == target_tag.strip_edges().to_lower() or (norm_target != "" and VersionUtils.normalize_version(r_tag) == norm_target):
+			return rel
+	return {}
+
+
 static func build_apply_update_ps1(
 	old_pid: int,
 	install_dir: String,
@@ -105,8 +170,10 @@ static func build_apply_update_ps1(
 	asset_name: String,
 	remote_tag: String,
 	clean_ver: String,
-	self_script: String
+	self_script: String,
+	prev_tag: String = ""
 ) -> String:
+	var backup_tag: String = sanitize_tag_folder(prev_tag) if prev_tag.strip_edges() != "" else ""
 	var lines := PackedStringArray([
 		"$ErrorActionPreference = 'Stop'",
 		"$oldPid = %d" % old_pid,
@@ -116,10 +183,32 @@ static func build_apply_update_ps1(
 		"$remoteTag = '%s'" % esc_ps(remote_tag),
 		"$cleanVer = '%s'" % esc_ps(clean_ver),
 		"$selfScript = '%s'" % esc_ps(self_script),
+		"$prevTagArg = '%s'" % esc_ps(backup_tag),
 		"$targetExe = Join-Path $installDir 'RuinHarvest.exe'",
 		"",
 		"try { Wait-Process -Id $oldPid -Timeout 20 -ErrorAction SilentlyContinue } catch {}",
 		"Start-Sleep -Milliseconds 400",
+		"",
+		"if (Test-Path -LiteralPath $targetExe) {",
+		"    try {",
+		"        $verFile = Join-Path $installDir 'version.json'",
+		"        $bkTag = $prevTagArg",
+		"        if ([string]::IsNullOrWhiteSpace($bkTag) -and (Test-Path -LiteralPath $verFile)) {",
+		"            $vm = Get-Content -LiteralPath $verFile -Raw | ConvertFrom-Json",
+		"            if ($vm.tag_name) { $bkTag = [string]$vm.tag_name }",
+		"        }",
+		"        if ([string]::IsNullOrWhiteSpace($bkTag)) { $bkTag = 'v_prev_' + [DateTime]::Now.ToString('yyyyMMddHHmmss') }",
+		"        $bkTag = ($bkTag -replace '[\\\\/:*?\"<>|\\s]', '_')",
+		"        if ($bkTag -ne ($remoteTag -replace '[\\\\/:*?\"<>|\\s]', '_')) {",
+		"            $legacyRoot = Join-Path $installDir 'legacy'",
+		"            $bkDir = Join-Path $legacyRoot $bkTag",
+		"            New-Item -ItemType Directory -Path $bkDir -Force | Out-Null",
+		"            Copy-Item -LiteralPath $targetExe -Destination (Join-Path $bkDir 'RuinHarvest.exe') -Force",
+		"            if (Test-Path -LiteralPath $verFile) { Copy-Item -LiteralPath $verFile -Destination (Join-Path $bkDir 'version.json') -Force }",
+		"            Get-ChildItem -Path $legacyRoot -Directory | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue",
+		"        }",
+		"    } catch {}",
+		"}",
 		"",
 		"$replaced = $false",
 		"for ($i = 0; $i -lt 10; $i++) {",
@@ -157,6 +246,44 @@ static func build_apply_update_ps1(
 		"}",
 		"",
 		"Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue",
+		"if (Test-Path -LiteralPath $targetExe) {",
+		"    Start-Process -FilePath $targetExe -WorkingDirectory $installDir",
+		"}",
+		"Remove-Item -LiteralPath $selfScript -Force -ErrorAction SilentlyContinue"
+	])
+	return "\n".join(lines)
+
+
+static func build_restore_legacy_ps1(
+	old_pid: int,
+	install_dir: String,
+	backup_dir: String,
+	target_tag: String,
+	clean_ver: String,
+	self_script: String
+) -> String:
+	var lines := PackedStringArray([
+		"$ErrorActionPreference = 'Stop'",
+		"$oldPid = %d" % old_pid,
+		"$installDir = '%s'" % esc_ps(install_dir),
+		"$backupDir = '%s'" % esc_ps(backup_dir),
+		"$targetTag = '%s'" % esc_ps(target_tag),
+		"$cleanVer = '%s'" % esc_ps(clean_ver),
+		"$selfScript = '%s'" % esc_ps(self_script),
+		"$targetExe = Join-Path $installDir 'RuinHarvest.exe'",
+		"$backupExe = Join-Path $backupDir 'RuinHarvest.exe'",
+		"",
+		"try { Wait-Process -Id $oldPid -Timeout 20 -ErrorAction SilentlyContinue } catch {}",
+		"Start-Sleep -Milliseconds 400",
+		"if (Test-Path -LiteralPath $backupExe) {",
+		"    Copy-Item -LiteralPath $backupExe -Destination $targetExe -Force",
+		"    $verMeta = [ordered]@{ tag_name = $targetTag; version = $cleanVer; restored_from_legacy = $true } | ConvertTo-Json",
+		"    [System.IO.File]::WriteAllText((Join-Path $installDir 'version.json'), $verMeta, (New-Object System.Text.UTF8Encoding($false)))",
+		"    $regPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RuinHarvest'",
+		"    if (Test-Path -Path $regPath) {",
+		"        Set-ItemProperty -Path $regPath -Name 'DisplayVersion' -Value $cleanVer -ErrorAction SilentlyContinue",
+		"    }",
+		"}",
 		"if (Test-Path -LiteralPath $targetExe) {",
 		"    Start-Process -FilePath $targetExe -WorkingDirectory $installDir",
 		"}",

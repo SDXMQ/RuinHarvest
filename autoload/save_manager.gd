@@ -4,13 +4,17 @@ extends Node
 ## 세이브/로드 매니저 (JSON 직렬화)
 
 const SAVE_DIR: String = "user://saves"
+const LEGACY_BACKUP_DIR: String = "user://saves/legacy_backups"
+const SAVE_VERSION_CURRENT: int = 3
 
 func _ready() -> void:
 	ensure_save_dir()
 
 func ensure_save_dir() -> void:
 	if not DirAccess.dir_exists_absolute(SAVE_DIR):
-		DirAccess.make_dir_absolute(SAVE_DIR)
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	if not DirAccess.dir_exists_absolute(LEGACY_BACKUP_DIR):
+		DirAccess.make_dir_recursive_absolute(LEGACY_BACKUP_DIR)
 
 func get_save_files() -> Array:
 	ensure_save_dir()
@@ -38,6 +42,9 @@ func get_save_files() -> Array:
 							"world_name": data.get("world_name", "알 수 없음"),
 							"day": data.get("current_day", 0),
 							"difficulty": data.get("difficulty", "normal"),
+							"save_version": int(data.get("save_version", 1)),
+							"game_version": String(data.get("game_version", "1.x")),
+							"legacy_origin_version": String(data.get("legacy_origin_version", "")),
 							"save_time": data.get("save_time", ""),
 							"created_at": data.get("created_at", ""),
 							"playtime": data.get("playtime", 0.0),
@@ -65,7 +72,8 @@ func save_game(game_state: Dictionary, slot_name: String = "autosave") -> bool:
 		current_datetime.hour, current_datetime.minute, current_datetime.second
 	]
 	
-	game_state["save_version"] = 2
+	game_state["save_version"] = SAVE_VERSION_CURRENT
+	game_state["game_version"] = VersionUtils.get_app_version()
 	game_state["save_time"] = save_time
 	
 	# created_at 처리
@@ -95,6 +103,87 @@ func save_game(game_state: Dictionary, slot_name: String = "autosave") -> bool:
 		
 	return false
 
+func is_legacy_save_dict(data: Dictionary) -> bool:
+	var sv: int = int(data.get("save_version", 1))
+	if sv < SAVE_VERSION_CURRENT:
+		return true
+	var gv: String = String(data.get("game_version", "")).strip_edges()
+	if gv != "" and VersionUtils.compare_versions(gv, "2.0.0") < 0:
+		return true
+	return false
+
+func backup_legacy_save(filename: String, raw_content: String, old_ver_label: String = "") -> String:
+	ensure_save_dir()
+	var base: String = filename.get_basename()
+	var clean_ver: String = old_ver_label.strip_edges().replace("/", "_").replace("\\", "_").replace(":", "_").replace(" ", "_")
+	if clean_ver == "":
+		clean_ver = "v1"
+	elif not clean_ver.begins_with("v"):
+		clean_ver = "v" + clean_ver
+	var bk_name: String = "%s_%s.json" % [base, clean_ver]
+	var bk_path: String = LEGACY_BACKUP_DIR + "/" + bk_name
+	if not FileAccess.file_exists(bk_path):
+		var bf := FileAccess.open(bk_path, FileAccess.WRITE)
+		if bf:
+			bf.store_string(raw_content)
+			bf.close()
+	return bk_path
+
+func get_legacy_save_backups() -> Array:
+	ensure_save_dir()
+	var out: Array = []
+	var dir := DirAccess.open(LEGACY_BACKUP_DIR)
+	if not dir:
+		return out
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while fname != "":
+		if not dir.current_is_dir() and fname.ends_with(".json"):
+			var fpath := LEGACY_BACKUP_DIR + "/" + fname
+			var f := FileAccess.open(fpath, FileAccess.READ)
+			if f:
+				var content := f.get_as_text()
+				f.close()
+				var json := JSON.new()
+				if json.parse(content) == OK and json.data is Dictionary:
+					var d: Dictionary = json.data
+					out.append({
+						"filename": fname,
+						"path": fpath,
+						"world_name": d.get("world_name", fname.get_basename()),
+						"day": int(d.get("current_day", 1)),
+						"game_version": String(d.get("game_version", "v%d" % int(d.get("save_version", 1)))),
+						"save_time": String(d.get("save_time", ""))
+					})
+		fname = dir.get_next()
+	dir.list_dir_end()
+	return out
+
+func restore_legacy_backup(backup_filename: String, target_slot: String = "") -> bool:
+	ensure_save_dir()
+	var bk_path: String = LEGACY_BACKUP_DIR + "/" + backup_filename
+	if not FileAccess.file_exists(bk_path):
+		return false
+	var f := FileAccess.open(bk_path, FileAccess.READ)
+	if not f:
+		return false
+	var raw_content: String = f.get_as_text()
+	f.close()
+	var dst_name: String = target_slot.strip_edges()
+	if dst_name == "":
+		var base := backup_filename.get_basename()
+		var v_idx := base.rfind("_v")
+		dst_name = (base.substr(0, v_idx) if v_idx > 0 else base) + ".json"
+	elif not dst_name.ends_with(".json"):
+		dst_name += ".json"
+	var dst_path: String = SAVE_DIR + "/" + dst_name
+	var wf := FileAccess.open(dst_path, FileAccess.WRITE)
+	if not wf:
+		return false
+	wf.store_string(raw_content)
+	wf.close()
+	return true
+
 func load_game(slot_name: String = "autosave") -> Dictionary:
 	ensure_save_dir()
 	var filename = slot_name
@@ -109,26 +198,37 @@ func load_game(slot_name: String = "autosave") -> Dictionary:
 			file.close()
 			var json = JSON.new()
 			if json.parse(content) == OK and json.data is Dictionary:
-				return _migrate_save_data(json.data)
+				var raw_dict: Dictionary = json.data
+				if is_legacy_save_dict(raw_dict):
+					var old_ver := String(raw_dict.get("game_version", "v%d" % int(raw_dict.get("save_version", 1))))
+					backup_legacy_save(filename, content, old_ver)
+				return _migrate_save_data(raw_dict)
 				
 	return {}
 
 func _migrate_save_data(data: Dictionary) -> Dictionary:
 	var ver = int(data.get("save_version", 1))
+	var was_legacy: bool = is_legacy_save_dict(data)
+	if was_legacy and not data.has("legacy_origin_version"):
+		data["legacy_origin_version"] = String(data.get("game_version", "v%d" % ver))
 	if not data.has("player") or typeof(data["player"]) != TYPE_DICTIONARY:
 		data["player"] = {}
 	if not data["player"].has("equipment"):
 		data["player"]["equipment"] = {}
 	if not data["player"].has("insured"):
 		data["player"]["insured"] = false
+	if not data["player"].has("appearance") and GameManager:
+		data["player"]["appearance"] = GameManager.create_default_appearance()
 	if not data.has("hideout") or typeof(data["hideout"]) != TYPE_DICTIONARY:
 		data["hideout"] = {"stash": [], "upgrades": {}, "completed_quests": []}
 	else:
 		if not data["hideout"].has("stash"): data["hideout"]["stash"] = []
 		if not data["hideout"].has("upgrades"): data["hideout"]["upgrades"] = {}
 		if not data["hideout"].has("completed_quests"): data["hideout"]["completed_quests"] = []
-	if ver < 2:
-		data["save_version"] = 2
+	HideoutProgression.ensure_shelter_defense_state(data)
+	if ver < SAVE_VERSION_CURRENT:
+		data["save_version"] = SAVE_VERSION_CURRENT
+	data["game_version"] = VersionUtils.get_app_version()
 	return data
 
 func delete_save(slot_name: String) -> bool:

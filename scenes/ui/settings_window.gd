@@ -25,6 +25,11 @@ var resolutions: Array[Vector2i] = [
 ]
 
 var integer_scale_btn: CheckButton = null
+var _auto_update_btn: CheckButton = null
+var _pin_legacy_btn: CheckButton = null
+
+const VersionManagerWindowScript = preload("res://scenes/ui/version_manager_window.gd")
+const PatchNotesWindowScript = preload("res://scenes/ui/patch_notes_window.gd")
 
 func _ready() -> void:
 	# 초기화
@@ -89,6 +94,80 @@ func _ready() -> void:
 	var close_btn = $Panel/VBox/Header/CloseBtn
 	if close_btn:
 		close_btn.pressed.connect(_on_close_pressed)
+	_setup_version_tab()
+
+func _setup_version_tab() -> void:
+	var tab_cont := get_node_or_null("Panel/VBox/TabContainer") as TabContainer
+	if not tab_cont or tab_cont.has_node("버전/레거시"):
+		return
+	var margin := MarginContainer.new()
+	margin.name = "버전_레거시"
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	tab_cont.add_child(margin)
+	tab_cont.set_tab_title(tab_cont.get_tab_count() - 1, "버전/레거시")
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	margin.add_child(vbox)
+
+	var ver_lbl := Label.new()
+	ver_lbl.text = "현재 빌드 버전: %s" % VersionUtils.get_version_tag()
+	ver_lbl.add_theme_font_size_override("font_size", 14)
+	ver_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	vbox.add_child(ver_lbl)
+
+	_auto_update_btn = CheckButton.new()
+	_auto_update_btn.text = "부팅 시 자동 업데이트 확인"
+	_auto_update_btn.button_pressed = GameSettings.auto_update_enabled if GameSettings else true
+	_auto_update_btn.toggled.connect(func(on: bool):
+		if GameSettings:
+			GameSettings.auto_update_enabled = on
+			if on:
+				GameSettings.pinned_version_tag = ""
+				if _pin_legacy_btn:
+					_pin_legacy_btn.set_pressed_no_signal(false)
+			GameSettings.save_settings()
+	)
+	vbox.add_child(_auto_update_btn)
+
+	_pin_legacy_btn = CheckButton.new()
+	_pin_legacy_btn.text = "현재(레거시) 버전 유지 고정 (LEGACY LOCK)"
+	_pin_legacy_btn.button_pressed = (GameSettings.pinned_version_tag != "") if GameSettings else false
+	_pin_legacy_btn.toggled.connect(func(on: bool):
+		if GameSettings:
+			if on:
+				GameSettings.pinned_version_tag = VersionUtils.get_version_tag()
+				GameSettings.auto_update_enabled = false
+				if _auto_update_btn:
+					_auto_update_btn.set_pressed_no_signal(false)
+			else:
+				GameSettings.pinned_version_tag = ""
+			GameSettings.save_settings()
+	)
+	vbox.add_child(_pin_legacy_btn)
+
+	var pn_btn := Button.new()
+	pn_btn.text = "패치노트 보기"
+	if UiIconManager:
+		UiIconManager.set_button(pn_btn, "book", "패치노트 보기", 15)
+	pn_btn.pressed.connect(func():
+		var pn := PatchNotesWindowScript.new()
+		add_child(pn)
+	)
+	vbox.add_child(pn_btn)
+
+	var vm_btn := Button.new()
+	vm_btn.text = "레거시 버전 관리 / 백업 복원"
+	if UiIconManager:
+		UiIconManager.set_button(vm_btn, "shield", "레거시 버전 관리 / 백업 복원", 15)
+	vm_btn.pressed.connect(func():
+		var vm := VersionManagerWindowScript.new()
+		add_child(vm)
+	)
+	vbox.add_child(vm_btn)
 
 func _on_movement_mode_selected(index: int) -> void:
 	if GameSettings:
