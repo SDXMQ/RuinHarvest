@@ -326,7 +326,7 @@ static func draw_2d_grid(ctrl: Control, grid_mgr: InventoryGrid, hovered_cell: V
 			right_badge_pad += 8.0
 		if is_wish:
 			right_badge_pad += 10.0
-		ctrl.draw_string(font_micro, item_rect.position + Vector2(5.0, 10.0), str(d.get("name", item_id_str)), HORIZONTAL_ALIGNMENT_LEFT, maxf(10.0, item_rect.size.x - right_badge_pad), lbl_font_sz, Color(0.88, 0.91, 0.95, 0.92))
+		ctrl.draw_string(font_micro, item_rect.position + Vector2(5.0, 10.0), ctrl.atr(str(d.get("name", item_id_str))), HORIZONTAL_ALIGNMENT_LEFT, maxf(10.0, item_rect.size.x - right_badge_pad), lbl_font_sz, Color(0.88, 0.91, 0.95, 0.92))
 
 		# 우상단 상태 배지: 잠금(자물쇠) & 위시리스트(★)
 		var badge_cursor_x: float = rx1 - 2.0
@@ -503,6 +503,7 @@ static func clear_slot_highlights(drop_targets: Array) -> void:
 static func render_equip_slot_button(btn: Button, slot_name: String, default_text: String, equipment_data: Dictionary) -> void:
 	if not btn: return
 	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var equipped = equipment_data.get(slot_name, {})
 	var dur_bar: ProgressBar = btn.get_node_or_null("SlotDurabilityBar") as ProgressBar
 	var eq_overlay: Control = btn.get_node_or_null("EquippedVisualOverlay") as Control

@@ -397,7 +397,7 @@ static func draw_tactical_compass(
 					pt_col = Color(0.2, 0.85, 1.0)
 					txt_col = Color(0.4, 0.9, 1.0)
 			compass_bar.draw_colored_polygon(diamond, pt_col)
-			_draw_compass_label(compass_bar, compass_font, x, "%.0fm%s" % [dist, lock_suffix], txt_col, label_spans, w)
+			_draw_compass_label(compass_bar, compass_font, x, "%.0fm%s" % [dist, compass_bar.atr(lock_suffix)], txt_col, label_spans, w)
 
 	for ad in airdrop_points_data:
 		var dir_to_ad: Vector2 = player.global_position.direction_to(ad["pos"])

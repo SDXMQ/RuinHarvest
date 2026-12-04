@@ -264,9 +264,9 @@ func _draw_map_icon_and_text(ui_font: Font, pos: Vector2, icon_key: String, text
 	if tex:
 		var sz := float(font_size + 2)
 		map_canvas.draw_texture_rect(tex, Rect2(pos.x, pos.y - sz + 2.0, sz, sz), false)
-		map_canvas.draw_string(ui_font, Vector2(pos.x + sz + 3.0, pos.y), text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
+		map_canvas.draw_string(ui_font, Vector2(pos.x + sz + 3.0, pos.y), map_canvas.atr(text_str), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
 	else:
-		map_canvas.draw_string(ui_font, pos, text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
+		map_canvas.draw_string(ui_font, pos, map_canvas.atr(text_str), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
 
 func _on_map_draw() -> void:
 	var w: float = map_canvas.size.x
@@ -330,7 +330,7 @@ func _on_map_draw() -> void:
 
 	# 3. 은신처(0,0) 및 동심원 거리계
 	map_canvas.draw_circle(map_origin, 4.0, Color(0.85, 0.85, 0.2))
-	map_canvas.draw_string(ui_font, map_origin + Vector2(6, 4), "은신처 (0,0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.85, 0.2, 0.8))
+	map_canvas.draw_string(ui_font, map_origin + Vector2(6, 4), map_canvas.atr("은신처 (0,0)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.85, 0.2, 0.8))
 	
 	map_canvas.draw_arc(map_origin, 1000.0 * scale_factor, 0, TAU, 36, Color(0.35, 0.45, 0.35, 0.25), 1.0)
 	map_canvas.draw_arc(map_origin, 2000.0 * scale_factor, 0, TAU, 48, Color(0.35, 0.45, 0.35, 0.25), 1.0)
@@ -445,18 +445,18 @@ func _on_map_draw() -> void:
 				
 			var arc_col = Color(0.95, 0.35, 0.35, 0.55) if is_locked else z_col
 			map_canvas.draw_arc(pt_pos, 11.0, 0, TAU, 16, arc_col, 1.5)
-			var base_text = "[%s] %s (%.0fm)" % [z_tag, pt["name"], dist]
+			var base_text = "[%s] %s (%.0fm)" % [map_canvas.atr(z_tag), map_canvas.atr(str(pt["name"])), dist]
 			var base_col = Color(0.72, 0.72, 0.75, 0.65) if is_locked else z_col
 			map_canvas.draw_string(ui_font, pt_pos + Vector2(13, 4), base_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, base_col)
 			if is_locked and lock_reason != "":
 				var base_w = ui_font.get_string_size(base_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-				map_canvas.draw_string(ui_font, pt_pos + Vector2(17.0 + base_w, 4), "[%s]" % lock_reason, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.38, 0.38, 0.85))
+				map_canvas.draw_string(ui_font, pt_pos + Vector2(17.0 + base_w, 4), "[%s]" % map_canvas.atr(lock_reason), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.38, 0.38, 0.85))
 			
 	# 8. 플레이어 위치 (드래그 팬 및 실시간 이동이 반영된 실제 월드->화면 좌표)
 	map_canvas.draw_circle(player_screen, 6.0, Color.RED)
 	var forward = Vector2.RIGHT.rotated(player_rot) * 16.0
 	map_canvas.draw_line(player_screen, player_screen + forward, Color.YELLOW, 2.5)
-	map_canvas.draw_string(ui_font, player_screen + Vector2(10, -6), "내 위치", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.YELLOW)
+	map_canvas.draw_string(ui_font, player_screen + Vector2(10, -6), map_canvas.atr("내 위치"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.YELLOW)
 
 	# 9. 우상단 전술 범례 (TACTICAL LEGEND) 패널
 	var leg_w = 172.0

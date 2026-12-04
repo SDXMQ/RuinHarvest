@@ -86,6 +86,7 @@ func _ready() -> void:
 	if gameplay_vbox:
 		_add_setting_toggle(gameplay_vbox, "ScreenShakeBtn", "화면 흔들림", "screen_shake",
 			"폭발·피격·사격 시 화면 흔들림을 켜거나 끕니다. 멀미가 있다면 끄는 것을 권장합니다.")
+		_setup_language_option(gameplay_vbox)
 			
 	# 로그 개수 슬라이더 초기화
 	if GameSettings:
@@ -119,6 +120,28 @@ func _ready() -> void:
 		close_btn.pressed.connect(_on_close_pressed)
 	_setup_controls_tab()
 	_setup_version_tab()
+
+## 씬에 있던 언어 선택(비활성 상태)을 살려 한국어/English 중 고르면 바로 적용·저장한다.
+## 언어 선택 문구는 어느 언어에서도 알아볼 수 있게 번역하지 않는다.
+func _setup_language_option(parent: Control) -> void:
+	var opt := parent.get_node_or_null("LanguageOpt") as OptionButton
+	if opt == null:
+		return
+	var lbl := parent.get_node_or_null("Label") as Label
+	if lbl:
+		lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	opt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	opt.disabled = false
+	opt.clear()
+	var current: String = GameSettings.language if GameSettings else "ko"
+	for i in I18nManager.SUPPORTED_LANGUAGES.size():
+		var lang: Dictionary = I18nManager.SUPPORTED_LANGUAGES[i]
+		opt.add_item(String(lang["label"]))
+		if lang["code"] == current:
+			opt.selected = i
+	opt.item_selected.connect(func(idx: int):
+		I18nManager.set_language(String(I18nManager.SUPPORTED_LANGUAGES[idx]["code"]))
+	)
 
 ## GameSettings의 bool 속성 하나를 즉시 저장되는 CheckButton으로 연결한다.
 func _add_setting_toggle(parent: Control, node_name: String, label_text: String, setting_key: String, tooltip: String = "") -> CheckButton:
