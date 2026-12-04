@@ -3,8 +3,8 @@ extends Node
 
 ## 세이브/로드 매니저 (JSON 직렬화)
 
-const SAVE_DIR: String = "user://saves"
-const LEGACY_BACKUP_DIR: String = "user://saves/legacy_backups"
+var SAVE_DIR: String = UserDataPaths.root() + "saves"
+var LEGACY_BACKUP_DIR: String = UserDataPaths.root() + "saves/legacy_backups"
 const SAVE_VERSION_CURRENT: int = 3
 
 func _ready() -> void:

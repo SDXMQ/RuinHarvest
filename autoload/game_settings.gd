@@ -358,7 +358,7 @@ var vignette_intensity: float = 0.6
 var bloom_intensity: float = 0.4
 var chromatic_aberration: float = 0.3
 
-const SETTINGS_FILE_PATH: String = "user://game_settings.json"
+var SETTINGS_FILE_PATH: String = UserDataPaths.root() + "game_settings.json"
 
 func _ready() -> void:
 	setup_default_input_map()
@@ -541,6 +541,9 @@ func save_settings() -> void:
 		"bloom_intensity": bloom_intensity,
 		"chromatic_aberration": chromatic_aberration
 	}
+	var settings_dir := SETTINGS_FILE_PATH.get_base_dir()
+	if not DirAccess.dir_exists_absolute(settings_dir):
+		DirAccess.make_dir_recursive_absolute(settings_dir)
 	var file := FileAccess.open(SETTINGS_FILE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data, "\t"))
