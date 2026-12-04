@@ -333,7 +333,7 @@ static func buy_and_assemble_preset(wb: Control) -> void:
 		var list_txt: String = ", ".join(part_names) + (" 외 %d종" % extra_cnt if extra_cnt > 0 else "")
 		wb._show_confirm_dialog(
 			"[icon:cart] 부족 부품 구매 후 조립 확인",
-			"미보유 부품 %d종(%s)을 시장가 %d RUB에 즉시 구매하여 조립하시겠습니까?\n(현재 보유 자금: %d SCR → 결제 후: %d SCR)" % [
+			"미보유 부품 %d종(%s)을 시장가 %d SCR에 즉시 구매하여 조립하시겠습니까?\n(현재 보유 자금: %d SCR → 결제 후: %d SCR)" % [
 				wb.wb_missing_preset_parts.size(), list_txt, wb.wb_missing_preset_cost, cur_rubles, cur_rubles - wb.wb_missing_preset_cost
 			],
 			"%d SCR 구매·조립" % wb.wb_missing_preset_cost,
@@ -402,7 +402,7 @@ static func execute_buy_and_assemble_preset(wb: Control) -> void:
 			GameManager.current_world_data["player"]["rubles"] = cur_rubles
 		wb.money_spent.emit(recalc_cost)
 		if EventBus.has_signal("event_logged"):
-			EventBus.event_logged.emit("[icon:money] %d RUB로 부족한 부품 %d종을 시장에서 즉시 구매하여 조립했습니다!" % [recalc_cost, missing_buy_parts.size()])
+			EventBus.event_logged.emit("[icon:money] %d SCR로 부족한 부품 %d종을 시장에서 즉시 구매하여 조립했습니다!" % [recalc_cost, missing_buy_parts.size()])
 	else:
 		if EventBus.has_signal("event_logged"):
 			EventBus.event_logged.emit("[icon:ok] 보유 중인 부품으로 프리셋 조립을 완료했습니다.")
