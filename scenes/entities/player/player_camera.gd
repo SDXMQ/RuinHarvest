@@ -36,8 +36,12 @@ func _process(delta: float) -> void:
 		shake_timer -= delta
 		var shake_vec := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_intensity * clampf(shake_timer / 0.25, 0.0, 1.0)
 		camera.position = camera.position + shake_vec
+		if shake_timer <= 0.0:
+			shake_intensity = 0.0
 
 func request_shake(intensity: float, duration: float) -> void:
+	if GameSettings and not GameSettings.screen_shake:
+		return
 	shake_intensity = maxf(shake_intensity, intensity)
 	shake_timer = maxf(shake_timer, duration)
 
