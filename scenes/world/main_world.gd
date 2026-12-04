@@ -963,6 +963,9 @@ func _update_weather_particles(delta: float) -> void:
 			particle_system.emit("fog", px, py, 2)
 
 func _process(delta: float) -> void:
+	# 보스가 죽어 시체 연출 뒤 사라지면 참조를 비운다(해제된 객체를 타입 인자로 넘기면 스크립트 오류)
+	if not is_instance_valid(boss_entity):
+		boss_entity = null
 	if player:
 		player.ui_input_blocked = _has_open_modal_window()
 		_update_vehicle_hud()

@@ -46,5 +46,19 @@ func _run() -> void:
 	_assert(not is_instance_valid(enemy), "corpse frees itself after fading")
 	_assert(is_equal_approx(Engine.time_scale, 1.0), "time scale is normal after kill")
 
+	# 보스 시체가 사라진 뒤 레이드 화면이 해제된 보스를 HUD 함수에 넘기지 않아야 한다
+	var world: Node2D = (load("res://scenes/world/main_world.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	await process_frame
+	var fake_boss := Node2D.new()
+	world.add_child(fake_boss)
+	world.boss_entity = fake_boss
+	fake_boss.free()
+	await process_frame
+	await process_frame
+	_assert(typeof(world.boss_entity) == TYPE_NIL, "raid scene drops freed boss reference")
+	world.queue_free()
+	await process_frame
+
 	print("=== Combat Feel Test Summary: %d passed, %d failed ===" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
