@@ -679,7 +679,9 @@ func _die() -> void:
 		EventBus.event_logged.emit(log_msg)
 	EventBus.enemy_killed.emit(String(meta.get("type_str", "zombie")), String(meta.get("faction_str", "infected")), global_position)
 	_spawn_loot_drop()
-	queue_free()
+	velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	CombatFeel.on_enemy_died(self) # 히트스톱·사망음·쓰러짐 연출 후 스스로 해제
 
 func _spawn_loot_drop() -> void:
 	if not GroundItemScene or not get_parent():
