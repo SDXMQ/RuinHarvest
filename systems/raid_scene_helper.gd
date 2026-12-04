@@ -302,6 +302,18 @@ static func execute_pause_exit(scene: Node, player: Node) -> void:
 		var items := get_backpack_items(player)
 		GameManager.end_raid("survived" if is_sandbox else "mia", items)
 
+## 나침반 거리 라벨을 마커 중앙에 맞춰 그리되, 이미 그려진 라벨과 겹치면 생략한다(마커는 유지).
+static func _draw_compass_label(compass_bar: Control, font: Font, x: float, text: String, color: Color, spans: Array, bar_w: float) -> void:
+	var font_size := 8
+	var text_w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var start_x: float = clampf(floorf(x - text_w / 2.0), 1.0, maxf(1.0, bar_w - text_w - 1.0))
+	var end_x: float = start_x + text_w
+	for span in spans:
+		if start_x < float(span[1]) + 3.0 and end_x > float(span[0]) - 3.0:
+			return
+	spans.append([start_x, end_x])
+	compass_bar.draw_string(font, Vector2(start_x, 22), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
 static func draw_tactical_compass(
 	compass_bar: Control,
 	player: Node2D,
@@ -327,6 +339,7 @@ static func draw_tactical_compass(
 
 	var fov := 160.0
 	var pixels_per_deg := w / fov
+	var label_spans: Array = [] # 거리 라벨 겹침 방지용 [start_x, end_x] 목록
 
 	for step_deg in range(0, 360, 15):
 		if step_deg % 90 == 0:
@@ -384,7 +397,7 @@ static func draw_tactical_compass(
 					pt_col = Color(0.2, 0.85, 1.0)
 					txt_col = Color(0.4, 0.9, 1.0)
 			compass_bar.draw_colored_polygon(diamond, pt_col)
-			compass_bar.draw_string(compass_font, Vector2(x - 12, 22), "%.0fm%s" % [dist, lock_suffix], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, txt_col)
+			_draw_compass_label(compass_bar, compass_font, x, "%.0fm%s" % [dist, lock_suffix], txt_col, label_spans, w)
 
 	for ad in airdrop_points_data:
 		var dir_to_ad: Vector2 = player.global_position.direction_to(ad["pos"])
@@ -401,7 +414,7 @@ static func draw_tactical_compass(
 				compass_bar.draw_texture_rect(ad_tex, Rect2(x - 5.0, 3.0, 10.0, 10.0), false)
 			else:
 				compass_bar.draw_rect(Rect2(x - 4.0, 5.0, 8.0, 8.0), Color(1.0, 0.45, 0.15), true)
-			compass_bar.draw_string(compass_font, Vector2(x - 12, 22), "%.0fm" % dist, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.65, 0.25))
+			_draw_compass_label(compass_bar, compass_font, x, "%.0fm" % dist, Color(1.0, 0.65, 0.25), label_spans, w)
 
 	if is_instance_valid(boss_entity) and boss_entity.get("hp") != null and float(boss_entity.hp) > 0.0:
 		var dir_to_boss: Vector2 = player.global_position.direction_to(boss_entity.global_position)
@@ -418,7 +431,7 @@ static func draw_tactical_compass(
 				compass_bar.draw_texture_rect(boss_tex, Rect2(bx - 5.0, 3.0, 10.0, 10.0), false)
 			else:
 				compass_bar.draw_rect(Rect2(bx - 4.0, 5.0, 8.0, 8.0), Color(0.95, 0.15, 0.2), true)
-			compass_bar.draw_string(compass_font, Vector2(bx - 12, 22), "%.0fm" % b_dist, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.35, 0.35))
+			_draw_compass_label(compass_bar, compass_font, bx, "%.0fm" % b_dist, Color(1.0, 0.35, 0.35), label_spans, w)
 
 	var objs_to_draw: Array = field_objectives if field_objectives.size() > 0 else ([landmark_objective] if is_instance_valid(landmark_objective) else [])
 	for obj_ref in objs_to_draw:
@@ -438,7 +451,7 @@ static func draw_tactical_compass(
 					compass_bar.draw_texture_rect(obj_tex, Rect2(ox - 5.0, 3.0, 10.0, 10.0), false)
 				else:
 					compass_bar.draw_rect(Rect2(ox - 3.0, 6.0, 6.0, 6.0), Color(0.2, 0.88, 1.0), true)
-				compass_bar.draw_string(compass_font, Vector2(ox - 12, 22), "%.0fm" % o_dist, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.4, 0.92, 1.0))
+				_draw_compass_label(compass_bar, compass_font, ox, "%.0fm" % o_dist, Color(0.4, 0.92, 1.0), label_spans, w)
 
 	compass_bar.draw_rect(Rect2(center_x - 3.0, 1.0, 6.0, 2.0), Color(1.0, 0.85, 0.2), true)
 	compass_bar.draw_rect(Rect2(center_x - 2.0, 3.0, 4.0, 2.0), Color(1.0, 0.85, 0.2), true)
