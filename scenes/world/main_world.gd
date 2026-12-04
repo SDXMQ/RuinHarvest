@@ -1063,9 +1063,13 @@ func _process(delta: float) -> void:
 				_spawn_enemy_near_player(randf_range(440.0, 680.0))
 		
 		if debug_label:
-			var cx = floor(player.global_position.x / (16 * 32))
-			var cy = floor(player.global_position.y / (16 * 32))
-			debug_label.text = "위치: (%.1f, %.1f) | 청크: (%d, %d)" % [player.global_position.x, player.global_position.y, cx, cy]
+			# 개발자 정보(FPS/좌표)는 설정의 '성능 정보 표시'를 켠 경우에만 노출
+			var show_dev: bool = GameSettings != null and GameSettings.show_fps
+			debug_label.visible = show_dev
+			if show_dev:
+				var cx = floor(player.global_position.x / (16 * 32))
+				var cy = floor(player.global_position.y / (16 * 32))
+				debug_label.text = "FPS: %d | 위치: (%.1f, %.1f) | 청크: (%d, %d)" % [Engine.get_frames_per_second(), player.global_position.x, player.global_position.y, cx, cy]
 
 func _get_current_ambient_color() -> Color:
 	if day_night_cycle_duration <= 0.0:
