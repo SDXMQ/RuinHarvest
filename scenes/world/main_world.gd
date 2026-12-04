@@ -595,16 +595,15 @@ func _input(event: InputEvent) -> void:
 		_open_inventory_window()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and player:
-		var kcode: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if kcode == KEY_T:
+	if not event.is_echo() and player:
+		if event.is_action_pressed("vehicle_trunk"):
 			var near_car := _get_nearby_or_active_drivable_car(72.0)
 			if near_car and near_car.get("trunk_inventory") != null:
 				if SoundManager:
 					SoundManager.play("car_trunk_open")
 				_open_loot_window(near_car.trunk_inventory, "전술 차량 트렁크")
 				get_viewport().set_input_as_handled()
-		elif kcode == KEY_R and not event.alt_pressed:
+		elif event.is_action_pressed("reload") and not event.alt_pressed:
 			var svc_car := _get_nearby_or_active_drivable_car(72.0)
 			if svc_car and (player.get("active_vehicle") == svc_car or _can_service_drivable_car(svc_car)):
 				_handle_vehicle_service(svc_car)
@@ -631,22 +630,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		
 	# 제작창 열기 (C 키)
-	if event.is_action_pressed("crafting") or (event is InputEventKey and event.physical_keycode == KEY_C and event.pressed):
+	if event.is_action_pressed("crafting"):
 		_open_crafting_window()
 		get_viewport().set_input_as_handled()
 		
 	# 총기 모딩창 열기 (B 키)
-	if event is InputEventKey and event.physical_keycode == KEY_B and event.pressed:
+	if event.is_action_pressed("weapon_mod"):
 		_open_weapon_modding_window()
 		get_viewport().set_input_as_handled()
 		
 	# 전술 지도 열기 (M 키)
-	if event.is_action_pressed("map") or (event is InputEventKey and event.physical_keycode == KEY_M and event.pressed):
+	if event.is_action_pressed("map"):
 		_open_map_window()
 		get_viewport().set_input_as_handled()
 
 	# 전술 무전기 열기 (U 키 — 가방에 무전기 보유 시)
-	if event is InputEventKey and event.physical_keycode == KEY_U and event.pressed and not event.echo:
+	if event.is_action_pressed("radio"):
 		if player_has_radio():
 			open_radio_window()
 		else:

@@ -688,11 +688,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_open_inventory_window()
 		get_viewport().set_input_as_handled()
 		
-	if event.is_action_pressed("crafting") or (event is InputEventKey and event.physical_keycode == KEY_C and event.pressed):
+	if event.is_action_pressed("crafting"):
 		_open_crafting_window()
 		get_viewport().set_input_as_handled()
 		
-	if event is InputEventKey and event.physical_keycode == KEY_B and event.pressed:
+	if event.is_action_pressed("weapon_mod"):
 		_open_weapon_modding_window()
 		get_viewport().set_input_as_handled()
 

@@ -165,7 +165,7 @@ func _craft_item(result_id: String, recipe: Dictionary) -> void:
 	_refresh_ui()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and (event.is_action_pressed("crafting") or event.is_action_pressed("pause") or (event is InputEventKey and event.physical_keycode == KEY_C and event.pressed)):
+	if visible and (event.is_action_pressed("crafting") or event.is_action_pressed("pause")):
 		_on_close_pressed()
 		get_viewport().set_input_as_handled()
 

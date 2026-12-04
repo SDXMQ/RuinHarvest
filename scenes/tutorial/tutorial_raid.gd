@@ -994,7 +994,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("map") or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_M):
+	if event.is_action_pressed("map"):
 		_open_map_window()
 		get_viewport().set_input_as_handled()
 
