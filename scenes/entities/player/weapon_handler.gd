@@ -292,7 +292,7 @@ func _throw_grenade(aim_dir: Vector2, spawn_pos: Vector2) -> void:
 	if amt <= 0: return
 	attack_cooldown_timer = 0.85
 	
-	var target_pos = player.get_global_mouse_position() if player else (spawn_pos + aim_dir * 200.0)
+	var target_pos = (player.get_aim_world_position(200.0) if player.has_method("get_aim_world_position") else player.get_global_mouse_position()) if player else (spawn_pos + aim_dir * 200.0)
 	var to_target = target_pos - spawn_pos
 	var throw_dist = clamp(to_target.length(), 60.0, 280.0)
 	var final_pos = spawn_pos + aim_dir.normalized() * throw_dist

@@ -229,7 +229,31 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if hp <= 0 or _is_dying or ui_input_blocked or is_instance_valid(active_vehicle):
 		return
-	look_at(get_global_mouse_position())
+	_update_aim()
+
+## 조준 방향 갱신: 게임패드 오른쪽 스틱이 기울어져 있으면 스틱 방향, 마우스가 움직이면 다시 마우스를 따른다.
+var aim_with_gamepad: bool = false
+var _pad_trigger_down: bool = false
+var _last_mouse_screen_pos: Vector2 = Vector2.ZERO
+
+func _update_aim() -> void:
+	var stick := InputBindings.get_aim_vector()
+	var mouse_screen := get_viewport().get_mouse_position() if get_viewport() else Vector2.ZERO
+	if stick != Vector2.ZERO:
+		aim_with_gamepad = true
+		rotation = stick.angle()
+	elif aim_with_gamepad and mouse_screen.distance_to(_last_mouse_screen_pos) > 4.0:
+		aim_with_gamepad = false
+	_last_mouse_screen_pos = mouse_screen
+	if not aim_with_gamepad:
+		look_at(get_global_mouse_position())
+
+## 조준 지점(월드 좌표). 게임패드 조준 중에는 바라보는 방향으로 distance만큼 떨어진 지점.
+func get_aim_world_position(distance: float = 160.0) -> Vector2:
+	if aim_with_gamepad:
+		var stick_len: float = clampf(InputBindings.get_aim_vector().length(), 0.35, 1.0)
+		return global_position + Vector2.RIGHT.rotated(rotation) * distance * stick_len
+	return get_global_mouse_position()
 
 func _physics_process(delta: float) -> void:
 	if hp <= 0: return
@@ -253,21 +277,19 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if hp <= 0 or ui_input_blocked: return
 	if is_instance_valid(active_vehicle):
-		var is_key_ev: bool = event is InputEventKey and event.is_pressed() and not event.is_echo()
-		var key_code: int = (event.physical_keycode if event.physical_keycode != 0 else event.keycode) if is_key_ev else 0
-		if event.is_action_pressed("interact") or key_code == KEY_E:
+		if event.is_action_pressed("interact"):
 			if active_vehicle.has_method("dismount"):
 				active_vehicle.dismount()
 			get_viewport().set_input_as_handled()
 			return
-		if event.is_action_pressed("flashlight") or key_code == KEY_F:
+		if event.is_action_pressed("flashlight"):
 			if active_vehicle.has_method("toggle_headlights"):
 				var hl_on: bool = active_vehicle.toggle_headlights()
 				if EventBus and EventBus.has_signal("event_logged"):
 					EventBus.event_logged.emit("[icon:power] 차량 전조등: %s" % ("ON" if hl_on else "OFF"))
 			get_viewport().set_input_as_handled()
 			return
-		if key_code == KEY_H:
+		if event.is_action_pressed("vehicle_horn"):
 			if SoundManager:
 				SoundManager.play("car_horn")
 			if EventBus and EventBus.has_signal("noise_created"):
@@ -291,11 +313,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("reload"):
 		weapon_handler.start_reload()
 		
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	if event.is_action_released("attack"):
 		if weapon_handler:
 			weapon_handler.set_trigger_held(false)
 
-	var is_attack_press: bool = event.is_action_pressed("attack") or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
+	var is_attack_press: bool = event.is_action_pressed("attack")
+	# 아날로그 트리거는 누르고 있는 동안 모션 이벤트가 반복되므로 최초 1회만 '누름'으로 처리
+	if event is InputEventJoypadMotion:
+		if is_attack_press:
+			is_attack_press = not _pad_trigger_down
+			_pad_trigger_down = true
+		elif event.is_action_released("attack"):
+			_pad_trigger_down = false
 	if is_attack_press:
 		if is_channeling:
 			cancel_channeling()
@@ -303,35 +332,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			weapon_handler.set_trigger_held(true)
 			weapon_handler.try_attack(Vector2.RIGHT.rotated(rotation), global_position)
 		
-	if event is InputEventMouseButton and event.is_pressed():
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			if is_channeling:
-				cancel_channeling()
-			weapon_handler.cycle_weapon(-1)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if is_channeling:
-				cancel_channeling()
-			weapon_handler.cycle_weapon(1)
-			
-	if event is InputEventKey and event.is_pressed() and not event.is_echo():
-		var code = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if code == KEY_1 or code == KEY_KP_1:
+	if event.is_action_pressed("weapon_prev"):
+		if is_channeling:
+			cancel_channeling()
+		weapon_handler.cycle_weapon(-1)
+	elif event.is_action_pressed("weapon_next"):
+		if is_channeling:
+			cancel_channeling()
+		weapon_handler.cycle_weapon(1)
+
+	if not event.is_echo():
+		if event.is_action_pressed("weapon_slot_1"):
 			if is_channeling: cancel_channeling()
 			weapon_handler.switch_weapon_slot("primary1")
-		elif code == KEY_2 or code == KEY_KP_2:
+		elif event.is_action_pressed("weapon_slot_2"):
 			if is_channeling: cancel_channeling()
 			weapon_handler.switch_weapon_slot("primary2")
-		elif code == KEY_3 or code == KEY_KP_3:
+		elif event.is_action_pressed("weapon_slot_3"):
 			if is_channeling: cancel_channeling()
 			weapon_handler.switch_weapon_slot("sidearm")
-		elif code == KEY_4 or code == KEY_KP_4:
+		elif event.is_action_pressed("weapon_slot_4"):
 			if is_channeling: cancel_channeling()
 			weapon_handler.switch_weapon_slot("throwable")
-		elif code == KEY_5 or code == KEY_KP_5: _use_quickslot_item("bleed")
-		elif code == KEY_6 or code == KEY_KP_6: _use_quickslot_item("heal")
-		elif code == KEY_7 or code == KEY_KP_7: _use_quickslot_item("food")
-		elif code == KEY_8 or code == KEY_KP_8: _use_quickslot_item("water")
-		elif code == KEY_N or event.keycode == KEY_N or event.physical_keycode == KEY_N:
+		elif event.is_action_pressed("quick_bleed"): _use_quickslot_item("bleed")
+		elif event.is_action_pressed("quick_heal"): _use_quickslot_item("heal")
+		elif event.is_action_pressed("quick_food"): _use_quickslot_item("food")
+		elif event.is_action_pressed("quick_water"): _use_quickslot_item("water")
+		elif event.is_action_pressed("nvg"):
 			var l = _lighting()
 			if l and l.has_method("toggle_nvg"):
 				l.toggle_nvg()
@@ -628,16 +655,14 @@ static func compute_movement_direction(raw_input: Vector2, facing_rotation: floa
 func _handle_movement(delta: float) -> void:
 	var input_vector = Vector2.ZERO
 	input_vector.x = Input.get_axis("move_left", "move_right")
-	if input_vector.x == 0: input_vector.x = int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A))
 	input_vector.y = Input.get_axis("move_up", "move_down")
-	if input_vector.y == 0: input_vector.y = int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
 	var move_mode: int = GameSettings.movement_mode if GameSettings else 0
 	input_vector = compute_movement_direction(input_vector, rotation, move_mode)
 	if is_channeling and channel_cancel_on_move and input_vector.length_squared() > 0.01:
 		cancel_channeling()
 	
-	is_crouching = Input.is_action_pressed("crouch") or Input.is_physical_key_pressed(KEY_CTRL)
-	is_sprinting = Input.is_action_pressed("sprint") or Input.is_physical_key_pressed(KEY_SHIFT)
+	is_crouching = Input.is_action_pressed("crouch")
+	is_sprinting = Input.is_action_pressed("sprint")
 	if is_channeling:
 		is_sprinting = false
 	
@@ -691,7 +716,7 @@ func _handle_movement(delta: float) -> void:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 		
 	if player_camera:
-		player_camera.is_aiming_ads = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not is_sprinting
+		player_camera.is_aiming_ads = Input.is_action_pressed("aim") and not is_sprinting
 		if player_camera.is_aiming_ads:
 			velocity *= 0.5
 		

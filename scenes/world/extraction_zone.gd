@@ -143,9 +143,9 @@ func _on_body_entered(body: Node2D) -> void:
 			var rubles: int = GameManager.get_player_rubles() if GameManager else 0
 			if rubles < required_rubles:
 				if player_ref.has_method("show_floating_text"):
-					player_ref.show_floating_text("[%d RUB 필요]" % required_rubles, Color(1.0, 0.8, 0.2))
+					player_ref.show_floating_text("[%d SCR 필요]" % required_rubles, Color(1.0, 0.8, 0.2))
 				if EventBus.has_signal("event_logged"):
-					EventBus.event_logged.emit("[icon:vehicle] 탈출 차량 이용 불가: 탑승 비용 %d RUB가 필요합니다! (현재: %d RUB)" % [required_rubles, rubles])
+					EventBus.event_logged.emit("[icon:vehicle] 탈출 차량 이용 불가: 탑승 비용 %d SCR이 필요합니다! (현재: %d SCR)" % [required_rubles, rubles])
 				if SoundManager: SoundManager.play("hit_melee")
 				return
 		elif extraction_type == ExtractionType.BUNKER:
@@ -176,12 +176,12 @@ func _trigger_extraction() -> void:
 			var cur_rub: int = GameManager.get_player_rubles()
 			if cur_rub < required_rubles:
 				if EventBus.has_signal("event_logged"):
-					EventBus.event_logged.emit("[icon:vehicle] 탈출 차량 이용 불가: 탑승 비용 %d RUB가 부족합니다! (현재: %d RUB)" % [required_rubles, cur_rub])
+					EventBus.event_logged.emit("[icon:vehicle] 탈출 차량 이용 불가: 탑승 비용 %d SCR이 부족합니다! (현재: %d SCR)" % [required_rubles, cur_rub])
 				extract_cancelled.emit()
 				return
 			GameManager.current_world_data["player"]["rubles"] = max(0, cur_rub - required_rubles)
 			if EventBus.has_signal("event_logged"):
-				EventBus.event_logged.emit("[icon:vehicle] 탈출 차량 탑승료 %d RUB 결제 완료." % required_rubles)
+				EventBus.event_logged.emit("[icon:vehicle] 탈출 차량 탑승료 %d SCR 결제 완료." % required_rubles)
 	elif extraction_type == ExtractionType.BUNKER:
 		var obj_done: bool = GameManager.is_bunker_extraction_unlocked() if GameManager else false
 		if not obj_done:

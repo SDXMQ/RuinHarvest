@@ -155,9 +155,9 @@ static func update_quickslot_bar(quickslot_hbox: HBoxContainer, player: Node) ->
 
 	# Slot 1 ~ 3 (Weapons)
 	var weapon_slots = [
-		{"node": "Slot1", "key": "1", "slot": "primary1", "fallback_name": "주무기 1"},
-		{"node": "Slot2", "key": "2", "slot": "primary2", "fallback_name": "주무기 2"},
-		{"node": "Slot3", "key": "3", "slot": "sidearm", "fallback_name": "보조무기"}
+		{"node": "Slot1", "key": key_badge("weapon_slot_1", "1"), "slot": "primary1", "fallback_name": "주무기 1"},
+		{"node": "Slot2", "key": key_badge("weapon_slot_2", "2"), "slot": "primary2", "fallback_name": "주무기 2"},
+		{"node": "Slot3", "key": key_badge("weapon_slot_3", "3"), "slot": "sidearm", "fallback_name": "보조무기"}
 	]
 	for ws in weapon_slots:
 		var btn: Button = quickslot_hbox.get_node_or_null(ws["node"])
@@ -187,10 +187,10 @@ static func update_quickslot_bar(quickslot_hbox: HBoxContainer, player: Node) ->
 		var w4_name = String(eq4.get("name", "투척무기")) if has_t else "빈 슬롯"
 		style_quickslot_button(
 			slot4,
-			"4",
+			key_badge("weapon_slot_4", "4"),
 			w4_id,
 			("x%d" % amt4) if amt4 > 0 else "",
-			"[4] %s" % w4_name,
+			"[%s] %s" % [key_badge("weapon_slot_4", "4"), w4_name],
 			cur_w_slot == "throwable",
 			has_t and amt4 > 0
 		)
@@ -235,15 +235,15 @@ static func update_quickslot_bar(quickslot_hbox: HBoxContainer, player: Node) ->
 
 	var slot5: Button = quickslot_hbox.get_node_or_null("Slot5")
 	if slot5:
-		style_quickslot_button(slot5, "5", icon5, "x%d" % count5, "[5] %s (%d)" % [name5, count5], false, count5 > 0)
+		style_quickslot_button(slot5, key_badge("quick_bleed", "5"), icon5, "x%d" % count5, "[%s] %s (%d)" % [key_badge("quick_bleed", "5"), name5, count5], false, count5 > 0)
 
 	var slot6: Button = quickslot_hbox.get_node_or_null("Slot6")
 	if slot6:
-		style_quickslot_button(slot6, "6", icon6, "x%d" % count6, "[6] %s (%d)" % [name6, count6], false, count6 > 0)
+		style_quickslot_button(slot6, key_badge("quick_heal", "6"), icon6, "x%d" % count6, "[%s] %s (%d)" % [key_badge("quick_heal", "6"), name6, count6], false, count6 > 0)
 
 	var slot7: Button = quickslot_hbox.get_node_or_null("Slot7")
 	if slot7:
-		style_quickslot_button(slot7, "7", icon7, "x%d" % count7, "[7] %s (%d)" % [name7, count7], false, count7 > 0)
+		style_quickslot_button(slot7, key_badge("quick_food", "7"), icon7, "x%d" % count7, "[%s] %s (%d)" % [key_badge("quick_food", "7"), name7, count7], false, count7 > 0)
 
 	var slot8: Button = quickslot_hbox.get_node_or_null("Slot8")
 	if not slot8:
@@ -252,7 +252,7 @@ static func update_quickslot_bar(quickslot_hbox: HBoxContainer, player: Node) ->
 		quickslot_hbox.add_child(slot8)
 		if slot7:
 			quickslot_hbox.move_child(slot8, slot7.get_index() + 1)
-	style_quickslot_button(slot8, "8", icon8, "x%d" % count8, "[8] %s (%d)" % [name8, count8], false, count8 > 0)
+	style_quickslot_button(slot8, key_badge("quick_water", "8"), icon8, "x%d" % count8, "[%s] %s (%d)" % [key_badge("quick_water", "8"), name8, count8], false, count8 > 0)
 
 	# Slot N (NVG)
 	var slotN: Button = quickslot_hbox.get_node_or_null("SlotN")
@@ -260,10 +260,10 @@ static func update_quickslot_bar(quickslot_hbox: HBoxContainer, player: Node) ->
 		var nvg_active = player.player_lighting.nvg_enabled if ("player_lighting" in player and player.player_lighting) else false
 		style_quickslot_button(
 			slotN,
-			"N",
+			key_badge("nvg", "N"),
 			"고배율_망원경",
 			"ON" if nvg_active else "OFF",
-			"[N] 전술 야간투시경 (NVG)",
+			"[%s] 전술 야간투시경 (NVG)" % key_badge("nvg", "N"),
 			nvg_active,
 			true,
 			Color(0.25, 1.0, 0.4)
@@ -277,14 +277,21 @@ static func update_quickslot_bar(quickslot_hbox: HBoxContainer, player: Node) ->
 		quickslot_hbox.add_child(slotU)
 	style_quickslot_button(
 		slotU,
-		"U",
+		key_badge("radio", "U"),
 		"장거리 무전기",
 		"RADIO" if has_radio else "OFF",
-		"[U] 무전 호출 가능 (드론 보급/풀턴 회수/스캔)" if has_radio else "[U] 전술 무전기 미보유",
+		("[%s] 무전 호출 가능 (드론 보급/풀턴 회수/스캔)" if has_radio else "[%s] 전술 무전기 미보유") % key_badge("radio", "U"),
 		has_radio,
 		has_radio,
 		Color(0.3, 0.9, 1.0)
 	)
+
+## 퀵슬롯 배지에 표시할 현재 키(플레이어가 바꾼 키 반영). 배지 폭에 맞게 최대 3글자.
+static func key_badge(action: String, fallback: String) -> String:
+	var t := InputBindings.get_primary_text(action) if InputMap.has_action(action) else fallback
+	if t == "?" or t == "":
+		return fallback
+	return t.substr(0, 3)
 
 static func update_channeling_sweep(quickslot_hbox: HBoxContainer, slot_key: String, ratio: float) -> void:
 	if not quickslot_hbox:

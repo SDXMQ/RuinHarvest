@@ -5,8 +5,19 @@ extends Node
 
 var current_lang: String = "ko"
 
+const SUPPORTED_LANGUAGES: Array[Dictionary] = [
+	{"code": "ko", "label": "한국어"},
+	{"code": "en", "label": "English"},
+]
+
+var ko_source_translation: KoSourceTranslation = null
+
 func _ready() -> void:
 	_load_translations_from_csv()
+	# 코드·씬에 한국어로 적힌 UI 문구를 영어로 바꿔 주는 원문 기반 번역
+	ko_source_translation = KoSourceTranslation.new()
+	ko_source_translation.load_csv()
+	TranslationServer.add_translation(ko_source_translation)
 	if GameSettings:
 		current_lang = GameSettings.language
 	TranslationServer.set_locale(current_lang)

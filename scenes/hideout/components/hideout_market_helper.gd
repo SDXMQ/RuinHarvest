@@ -393,7 +393,7 @@ static func refresh_market_ui(ho: Control) -> void:
 				UiIconManager.set_label_icon(b_name_lbl, "star", "", 13, 4)
 
 			var b_price_lbl := Label.new()
-			b_price_lbl.text = "시세 %d → 수배 매입가 %d RUB (x2.5)" % [m_price, b_price]
+			b_price_lbl.text = "시세 %d → 수배 매입가 %d SCR (x2.5)" % [m_price, b_price]
 			b_price_lbl.clip_text = true
 			b_price_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_price_lbl.add_theme_font_size_override("font_size", 10)
@@ -408,7 +408,7 @@ static func refresh_market_ui(ho: Control) -> void:
 			else:
 				sell_b_btn.text = "납품"
 			sell_b_btn.custom_minimum_size = Vector2(68, 30)
-			sell_b_btn.tooltip_text = "1개 즉시 납품 (+%d RUB)" % b_price
+			sell_b_btn.tooltip_text = "1개 즉시 납품 (+%d SCR)" % b_price
 			sell_b_btn.disabled = (owned_cnt <= 0)
 			var cap_id: String = b_id
 			sell_b_btn.pressed.connect(func():
@@ -430,7 +430,7 @@ static func refresh_market_ui(ho: Control) -> void:
 			else:
 				sell_all_b_btn.text = all_b_txt
 			sell_all_b_btn.custom_minimum_size = Vector2(96, 30)
-			sell_all_b_btn.tooltip_text = "보유 %d개 일괄 납품 (+%d RUB)" % [owned_cnt, b_price * owned_cnt]
+			sell_all_b_btn.tooltip_text = "보유 %d개 일괄 납품 (+%d SCR)" % [owned_cnt, b_price * owned_cnt]
 			sell_all_b_btn.disabled = (owned_cnt <= 0)
 			var cap_owned: int = maxi(1, owned_cnt)
 			sell_all_b_btn.pressed.connect(func():
@@ -487,7 +487,7 @@ static func refresh_market_ui(ho: Control) -> void:
 		hbox.add_child(name_lbl)
 
 		var price_lbl := Label.new()
-		price_lbl.text = "%d RUB" % (price * amount)
+		price_lbl.text = "%d SCR" % (price * amount)
 		price_lbl.add_theme_color_override("font_color", Color(1.0, 0.6, 0.2) if not is_sold_out else Color(0.5, 0.48, 0.45))
 		hbox.add_child(price_lbl)
 
@@ -512,8 +512,8 @@ static func is_market_item_registerable(item: Dictionary) -> Dictionary:
 	if inner is Array and not inner.is_empty():
 		return {"ok": false, "reason": "[icon:warn] 내부에 아이템이 든 컨테이너는 비운 뒤 등록할 수 있습니다."}
 	var item_id: String = str(item.get("id", ""))
-	if item_id in ["Scav 식별줄(Dogtag)", "Scav 인식표"]:
-		return {"ok": false, "reason": "[icon:warn] Scav 인식표는 암시장에 등록할 수 없습니다."}
+	if item_id in ["Scav 식별줄(Dogtag)", "Scav 인식표", "넝마단 인식표"]:
+		return {"ok": false, "reason": "[icon:warn] 넝마단 인식표는 암시장에 등록할 수 없습니다."}
 	return {"ok": true, "reason": ""}
 
 static func does_market_item_match_filter(ho: Control, item: Dictionary) -> bool:
@@ -776,7 +776,7 @@ static func refresh_market_selection_preview(ho: Control) -> void:
 			ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
 			ho.market_confirm_btn.disabled = true
 		elif user_rubles < total_fee:
-			var fee_err: String = "일괄 선택 %d건 (등록 가능 %d건)  |  총 수수료 %d RUB 부족 (보유 %d)" % [selected_entries.size(), reg_cap, total_fee, user_rubles]
+			var fee_err: String = "일괄 선택 %d건 (등록 가능 %d건)  |  총 수수료 %d SCR 부족 (보유 %d)" % [selected_entries.size(), reg_cap, total_fee, user_rubles]
 			if UiIconManager:
 				UiIconManager.set_label_icon(ho.market_preview_lbl, "warn", fee_err, 14, 6, true)
 			else:
@@ -784,7 +784,7 @@ static func refresh_market_selection_preview(ho: Control) -> void:
 			ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
 			ho.market_confirm_btn.disabled = true
 		else:
-			var batch_txt: String = "일괄 선택 %d건 (슬롯 등록 %d/%d건)\n총 희망가: %d RUB (x%.1f)  |  총 수수료: %d RUB  |  순이익: +%d RUB" % [
+			var batch_txt: String = "일괄 선택 %d건 (슬롯 등록 %d/%d건)\n총 희망가: %d SCR (x%.1f)  |  총 수수료: %d SCR  |  순이익: +%d SCR" % [
 				valid_list.size(), reg_cap, rem_slots, total_ask, ho.market_price_ratio, total_fee, total_ask - total_fee
 			]
 			if UiIconManager:
@@ -841,7 +841,7 @@ static func refresh_market_selection_preview(ho: Control) -> void:
 		ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.48, 0.48))
 		ho.market_confirm_btn.disabled = true
 	elif user_rubles < fee:
-		var fee_txt: String = "[%s] %s x%d  |  희망가: %d RUB (x%.1f)  |  수수료 %d RUB 부족" % [src_tag, disp_name, amt, total_ask, ho.market_price_ratio, fee]
+		var fee_txt: String = "[%s] %s x%d  |  희망가: %d SCR (x%.1f)  |  수수료 %d SCR 부족" % [src_tag, disp_name, amt, total_ask, ho.market_price_ratio, fee]
 		if UiIconManager:
 			UiIconManager.set_label_icon(ho.market_preview_lbl, "warn", fee_txt, 14, 6, true)
 		else:
@@ -849,7 +849,7 @@ static func refresh_market_selection_preview(ho: Control) -> void:
 		ho.market_preview_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
 		ho.market_confirm_btn.disabled = true
 	else:
-		var ok_txt: String = "[%s] %s x%d\n희망 판매가: %d RUB (시세 x%.1f)  |  선불 수수료: %d RUB (%d%%)  |  판매 순이익: +%d RUB" % [
+		var ok_txt: String = "[%s] %s x%d\n희망 판매가: %d SCR (시세 x%.1f)  |  선불 수수료: %d SCR (%d%%)  |  판매 순이익: +%d SCR" % [
 			src_tag, disp_name, amt, total_ask, ho.market_price_ratio, fee, fee_pct, total_ask - fee
 		]
 		if UiIconManager:
@@ -939,7 +939,7 @@ static func try_register_selected_market_item(ho: Control) -> void:
 		var fee: int = FleaMarket.calculate_listing_fee(item_id, amt, ask_price)
 		var user_rubles: int = int(GameManager.current_world_data.get("player", {}).get("rubles", 0))
 		if user_rubles < fee:
-			skipped_reason = "[icon:warn] 등록 수수료(%d RUB)가 부족합니다." % fee
+			skipped_reason = "[icon:warn] 등록 수수료(%d SCR)가 부족합니다." % fee
 			break
 		if FleaMarket.register_item(item_id, amt, ask_price, true, item):
 			GameManager.current_world_data["player"]["rubles"] -= fee
@@ -1008,7 +1008,7 @@ static func register_market_item(ho: Control, uid: String, is_stash: bool, item_
 
 	if user_rubles < fee:
 		if EventBus.has_signal("event_logged"):
-			EventBus.event_logged.emit("[icon:warn] 등록 수수료(%d RUB)가 부족합니다." % fee)
+			EventBus.event_logged.emit("[icon:warn] 등록 수수료(%d SCR)가 부족합니다." % fee)
 		return
 
 	var src_mgr: InventoryGrid = ho.stash_grid_mgr if is_stash else ho.player_grid_mgr

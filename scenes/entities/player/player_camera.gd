@@ -36,8 +36,12 @@ func _process(delta: float) -> void:
 		shake_timer -= delta
 		var shake_vec := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_intensity * clampf(shake_timer / 0.25, 0.0, 1.0)
 		camera.position = camera.position + shake_vec
+		if shake_timer <= 0.0:
+			shake_intensity = 0.0
 
 func request_shake(intensity: float, duration: float) -> void:
+	if GameSettings and not GameSettings.screen_shake:
+		return
 	shake_intensity = maxf(shake_intensity, intensity)
 	shake_timer = maxf(shake_timer, duration)
 
@@ -78,7 +82,8 @@ func _update_zoom(delta: float) -> void:
 	var target_zoom: Vector2 = base_zoom / sqrt(maxf(1.0, zoom_factor))
 
 	if is_aiming_ads:
-		var mouse_offset: Vector2 = player.get_global_mouse_position() - player.global_position
+		var aim_point: Vector2 = player.get_aim_world_position(220.0) if player.has_method("get_aim_world_position") else player.get_global_mouse_position()
+		var mouse_offset: Vector2 = aim_point - player.global_position
 		var max_pan := 80.0 * maxf(1.0, zoom_factor * 0.75)
 		target_cam_offset = mouse_offset.limit_length(max_pan)
 	else:

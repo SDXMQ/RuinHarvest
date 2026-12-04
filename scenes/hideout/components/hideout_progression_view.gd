@@ -141,7 +141,7 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 		var r_wd: int = int(rep_cost.get("wood", 0))
 		var h_scp: int = HideoutProgression.count_total_item("고철", p_grid, s_grid)
 		var h_wd: int = HideoutProgression.count_total_item("나무", p_grid, s_grid)
-		rep_btn.text = "쉘터 외벽 보수/수리 (+%d) - %d RUB, 고철(%d/%d), 나무(%d/%d)" % [int(round(need_rep)), r_rub, h_scp, r_scp, h_wd, r_wd]
+		rep_btn.text = "쉘터 외벽 보수/수리 (+%d) - %d SCR, 고철(%d/%d), 나무(%d/%d)" % [int(round(need_rep)), r_rub, h_scp, r_scp, h_wd, r_wd]
 		rep_btn.disabled = not (rubles >= r_rub and h_scp >= r_scp and h_wd >= r_wd)
 	if UiIconManager:
 		UiIconManager.set_button(rep_btn, "wrench", rep_btn.text, 15)
@@ -188,7 +188,7 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 			var drub: int = int(dnext.get("rubles", 0))
 			var ditems: Dictionary = dnext.get("items", {})
 			var dcan: bool = (rubles >= drub)
-			var dparts: Array = ["%d RUB" % drub]
+			var dparts: Array = ["%d SCR" % drub]
 			for dit_id in ditems.keys():
 				var dneed: int = int(ditems[dit_id])
 				var dhave: int = HideoutProgression.count_total_item(String(dit_id), p_grid, s_grid)
@@ -258,7 +258,7 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 			var req_rub: int = int(next_req["rubles"])
 			var req_items: Dictionary = next_req["items"]
 			var can_upgrade: bool = (rubles >= req_rub)
-			var req_parts: Array = ["%d RUB" % req_rub]
+			var req_parts: Array = ["%d SCR" % req_rub]
 
 			for it_id in req_items.keys():
 				var need_c: int = int(req_items[it_id])
@@ -356,7 +356,7 @@ static func refresh_progression_tab(hideout: Control, tab_root: Control) -> void
 					can_complete = false
 				cond_strs.append("현장 단말기 해킹 (%d/%d)" % [fo_cnt, req_fo])
 
-			var rew_strs: Array = ["+%d RUB" % int(q["reward_rubles"])]
+			var rew_strs: Array = ["+%d SCR" % int(q["reward_rubles"])]
 			for r_it in q.get("reward_items", []):
 				rew_strs.append("%s x%d" % [r_it["id"], int(r_it["amount"])])
 
@@ -473,7 +473,7 @@ static func refresh_service_record_tab(hideout: Control, tab_root: Control) -> v
 	var summary: Dictionary = HideoutProgression.get_service_record_data(w_data, p_grid, s_grid)
 
 	var title := Label.new()
-	title.text = "전술 기록실 (Service Record & Dogtag Archive)"
+	title.text = "전술 기록실 (Service Record & Tag Archive)"
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color(0.4, 0.9, 1.0))
 	rec_vbox.add_child(title)
@@ -483,9 +483,9 @@ static func refresh_service_record_tab(hideout: Control, tab_root: Control) -> v
 	var stat_lines: Array = [
 		["extract", "누적 레이드 생환 횟수", "%d 회" % int(summary["raids_survived"]), Color(0.45, 1.0, 0.55)],
 		["swords", "누적 전체 적 사살 수", "%d 명" % int(summary["kills_total"]), Color(0.92, 0.94, 0.98)],
-		["target", "무장 세력(Scav/Raider) 사살", "%d 명" % int(summary["human_kills"]), Color(1.0, 0.82, 0.4)],
+		["target", "무장 세력(넝마단/레이더) 사살", "%d 명" % int(summary["human_kills"]), Color(1.0, 0.82, 0.4)],
 		["skull", "구역 지휘관(Boss) 사살", "%d 회" % int(summary["boss_kills"]), Color(1.0, 0.45, 0.45)],
-		["tag", "보유 중인 Scav 인식표 (Dogtag)", "%d 개" % int(summary["dogtag_count"]), Color(0.4, 0.92, 1.0)],
+		["tag", "보유 중인 넝마단 인식표", "%d 개" % int(summary["dogtag_count"]), Color(0.4, 0.92, 1.0)],
 		["star", "마스터 달성 총기 수", "%d / %d 종" % [summary["mastered_weapons"].size(), HideoutProgression.TRACKED_MASTERY_WEAPONS.size()], Color(1.0, 0.88, 0.3)]
 	]
 
@@ -508,9 +508,9 @@ static func refresh_service_record_tab(hideout: Control, tab_root: Control) -> v
 		hbox.add_child(v_lbl)
 		rec_vbox.add_child(card)
 
-	# === Scav 인식표 전용 암시장 물물교환소 (Dogtag Barter Shop) ===
+	# === 넝마단 인식표 전용 물물교환소 (Tag Barter Shop) ===
 	var barter_header := Label.new()
-	barter_header.text = "Scav 인식표 암시장 물물교환소 (보유 인식표: %d개)" % int(summary["dogtag_count"])
+	barter_header.text = "넝마단 인식표 물물교환소 (보유 인식표: %d개)" % int(summary["dogtag_count"])
 	barter_header.add_theme_font_size_override("font_size", 15)
 	barter_header.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
 	rec_vbox.add_child(barter_header)

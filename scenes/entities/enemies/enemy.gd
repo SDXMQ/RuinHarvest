@@ -202,7 +202,7 @@ func _scan_hostile_target() -> Node2D:
 		if p_dist <= detection_radius:
 			best_target = target_player
 			best_dist = p_dist
-	# AI vs AI 팩션 교전: 인간형 무장 세력(Scav/Raider/Boss) vs 감염체(Zombie/Runner/Tank)
+	# AI vs AI 팩션 교전: 인간형 무장 세력(넝마단/레이더/보스) vs 감염체(Zombie/Runner/Tank)
 	if not ignore_faction_infighting:
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node == self or not is_instance_valid(node) or node.get("hp") == null or node.hp <= 0:
@@ -679,7 +679,9 @@ func _die() -> void:
 		EventBus.event_logged.emit(log_msg)
 	EventBus.enemy_killed.emit(String(meta.get("type_str", "zombie")), String(meta.get("faction_str", "infected")), global_position)
 	_spawn_loot_drop()
-	queue_free()
+	velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	CombatFeel.on_enemy_died(self) # 히트스톱·사망음·쓰러짐 연출 후 스스로 해제
 
 func _spawn_loot_drop() -> void:
 	if not GroundItemScene or not get_parent():

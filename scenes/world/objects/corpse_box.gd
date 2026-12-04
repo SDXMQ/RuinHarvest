@@ -2,7 +2,7 @@
 extends StaticBody2D
 class_name CorpseBox
 
-## 용병(Scav / Raider / Boss) 사망 시 생성되는 전술 시체 전리품 가방/상자
+## 용병(넝마단 / 레이더 / 보스) 사망 시 생성되는 전술 시체 전리품 가방/상자
 
 var interactable_type: Vector2i = Vector2i(9, 2)
 var corpse_tile_pos: Vector2i = Vector2i.ZERO

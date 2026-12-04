@@ -301,7 +301,7 @@ func _on_grid_changed() -> void:
 		grid_control.queue_redraw()
 
 # ============================================================
-# 1. 타르코프식 2D 그리드 (WxH) 렌더링 및 인터랙션
+# 1. 2D 그리드 (WxH) 렌더링 및 인터랙션
 # ============================================================
 func _update_grid_ui_size() -> void:
 	if not inventory_grid or not grid_control: return
@@ -1002,7 +1002,7 @@ func _on_close_pressed() -> void:
 	window_closed.emit()
 
 # ============================================================
-# 6. 타르코프식 중첩 컨테이너 팝업 & 잠금 [L] 제어
+# 6. 중첩 컨테이너 팝업 & 잠금 [L] 제어
 # ============================================================
 func _sync_all_open_popups() -> void:
 	InventoryUIHelper.sync_all_open_popups(open_container_popups)

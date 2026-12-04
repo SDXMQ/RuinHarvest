@@ -36,7 +36,7 @@ text = "아이템 이름"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.65, 0.7, 0.75, 1)
 theme_override_font_sizes/font_size = 10
-text = "[카테고리] 무게: 0.5kg | 가치: 1200 RUB"
+text = "[카테고리] 무게: 0.5kg | 가치: 1200 SCR"
 
 [node name="HeaderSep" type="HSeparator" parent="VBox"]
 layout_mode = 2

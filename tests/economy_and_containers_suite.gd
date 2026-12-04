@@ -165,14 +165,14 @@ func _test_trader_specialty_and_loyalty() -> void:
 
 	w_data["hideout"]["completed_quests"].append("q_prapor_1")
 	HideoutProgression.record_trader_transaction(w_data, "prapor", 16000)
-	_assert(HideoutProgression.get_trader_loyalty_level(w_data, "prapor") == 2, "1 quest + 16k RUB unlocks Prapor Lv.2")
+	_assert(HideoutProgression.get_trader_loyalty_level(w_data, "prapor") == 2, "1 quest + 16k SCR unlocks Prapor Lv.2")
 
 	w_data["hideout"]["completed_quests"].append("q_prapor_2")
 	HideoutProgression.record_trader_transaction(w_data, "prapor", 30000)
-	_assert(HideoutProgression.get_trader_loyalty_level(w_data, "prapor") == 3, "2 quests + 46k RUB unlocks Prapor Lv.3")
+	_assert(HideoutProgression.get_trader_loyalty_level(w_data, "prapor") == 3, "2 quests + 46k SCR unlocks Prapor Lv.3")
 
 	HideoutProgression.record_trader_transaction(w_data, "prapor", 50000)
-	_assert(HideoutProgression.get_trader_loyalty_level(w_data, "prapor") == 4, "2 quests + 96k RUB unlocks Prapor Lv.4")
+	_assert(HideoutProgression.get_trader_loyalty_level(w_data, "prapor") == 4, "2 quests + 96k SCR unlocks Prapor Lv.4")
 	_assert(HideoutProgression.is_trader_item_unlocked(w_data, "prapor", lv4_entry), "Lv.4 Prapor item unlocks at Loyalty Lv.4")
 
 func _test_nested_containers_depth_filter_weight() -> void:
@@ -225,7 +225,7 @@ func _test_nested_containers_depth_filter_weight() -> void:
 	_assert(InventoryGrid.is_item_allowed_by_filter("5.56mm", "ammo") and not InventoryGrid.is_item_allowed_by_filter("붕대", "ammo"), "Ammo case filter allows ammo only")
 	_assert(InventoryGrid.is_item_allowed_by_filter("구급상자", "medical") and not InventoryGrid.is_item_allowed_by_filter("9mm", "medical"), "Medical case filter allows medical only")
 	_assert(InventoryGrid.is_item_allowed_by_filter("수직_포어그립", "weapon_part") and not InventoryGrid.is_item_allowed_by_filter("생수", "weapon_part"), "Weapon part case filter allows parts only")
-	_assert(InventoryGrid.is_item_allowed_by_filter("Scav 인식표", "dogtag_key") and InventoryGrid.is_item_allowed_by_filter("보안 키카드", "dogtag_key") and not InventoryGrid.is_item_allowed_by_filter("고철", "dogtag_key"), "Dogtag/Key wallet filter allows dogtags/keys/keycards only")
+	_assert(InventoryGrid.is_item_allowed_by_filter("넝마단 인식표", "dogtag_key") and InventoryGrid.is_item_allowed_by_filter("보안 키카드", "dogtag_key") and not InventoryGrid.is_item_allowed_by_filter("고철", "dogtag_key"), "Dogtag/Key wallet filter allows dogtags/keys/keycards only")
 
 	var popup := ContainerPopupWindow.new()
 	root.add_child(popup)
@@ -286,7 +286,7 @@ func _test_bulk_sell_protection_and_wishlist() -> void:
 	var init_rubles := int(w_data["player"]["rubles"])
 	var exec_res := HideoutProgression.execute_bulk_sell("therapist", forced_entries, w_data, p_grid, s_grid)
 	_assert(bool(exec_res["success"]) and int(exec_res["sold_count"]) == 2 and int(exec_res["skipped_protected"]) == 2, "execute_bulk_sell skips 2 protected items and sells 2 valid entries")
-	_assert(int(w_data["player"]["rubles"]) == init_rubles + int(preview["total_final_rubles"]), "Bulk sell payout matches receipt preview (%d RUB)" % int(preview["total_final_rubles"]))
+	_assert(int(w_data["player"]["rubles"]) == init_rubles + int(preview["total_final_rubles"]), "Bulk sell payout matches receipt preview (%d SCR)" % int(preview["total_final_rubles"]))
 	_assert(not p_grid.get_item_by_uid(str(sec_item["uid"])).is_empty(), "SECURE item remains in backpack after bulk sell")
 	_assert(not p_grid.get_item_by_uid(str(locked_item["uid"])).is_empty(), "Locked item remains in backpack after bulk sell")
 
@@ -802,7 +802,7 @@ func _test_recursive_container_gameplay_integrations() -> void:
 		"inner_grid_h": 6,
 		"inner_items": [
 			{"uid": kc_uid, "id": "무기고 열쇠", "amount": 1, "w": 1, "h": 1, "x": 0, "y": 0, "durability": 1.0, "max_durability": 5.0},
-			{"uid": tag_uid, "id": "Scav 인식표", "amount": 1, "w": 1, "h": 1, "x": 1, "y": 0},
+			{"uid": tag_uid, "id": "넝마단 인식표", "amount": 1, "w": 1, "h": 1, "x": 1, "y": 0},
 			{"uid": keycard_uid, "id": "보안 키카드", "amount": 1, "w": 1, "h": 1, "x": 2, "y": 0, "durability": 3.0, "max_durability": 3.0}
 		]
 	}
@@ -835,10 +835,10 @@ func _test_recursive_container_gameplay_integrations() -> void:
 	r_grid.place_item(med_case, 4, 0, false)
 
 	_assert(r_grid.get_all_items_flat(true).size() == 8, "get_all_items_flat(true) returns top-level + nested items (%d)" % r_grid.get_all_items_flat(true).size())
-	var f_res := r_grid.find_item_recursive_by_predicate(func(it: Dictionary) -> bool: return String(it.get("id", "")) == "Scav 인식표")
+	var f_res := r_grid.find_item_recursive_by_predicate(func(it: Dictionary) -> bool: return String(it.get("id", "")) == "넝마단 인식표")
 	_assert(bool(f_res.get("found", false)) and bool(f_res.get("is_nested", false)), "find_item_recursive_by_predicate locates nested dogtag")
 	var removed_tag := r_grid.remove_item_by_uid_recursive(tag_uid)
-	_assert(String(removed_tag.get("id", "")) == "Scav 인식표" and wallet["inner_items"].size() == 2, "remove_item_by_uid_recursive removes nested item cleanly")
+	_assert(String(removed_tag.get("id", "")) == "넝마단 인식표" and wallet["inner_items"].size() == 2, "remove_item_by_uid_recursive removes nested item cleanly")
 
 	# 1D Inventory preservation (loot crates / corpses)
 	var inv1 := Inventory.new()
@@ -1058,24 +1058,24 @@ func _test_261118_play_feedback_regressions() -> void:
 	wb._apply_workbench_preset(wb.WEAPON_PRESETS["M4_리시버"][0])
 	var rubles_before_preset: int = int(GameManager.current_world_data["player"]["rubles"])
 	wb._buy_and_assemble_preset()
-	_assert(is_instance_valid(wb.active_confirm_dialog) and int(GameManager.current_world_data["player"]["rubles"]) == rubles_before_preset, "Workbench preset buy waits for confirmation dialog before charging RUB")
+	_assert(is_instance_valid(wb.active_confirm_dialog) and int(GameManager.current_world_data["player"]["rubles"]) == rubles_before_preset, "Workbench preset buy waits for confirmation dialog before charging SCR")
 	var preset_cbtn := wb.active_confirm_dialog.find_child("ConfirmBtn", true, false) as Button
 	preset_cbtn.pressed.emit()
-	_assert(not is_instance_valid(wb.active_confirm_dialog) and int(GameManager.current_world_data["player"]["rubles"]) < rubles_before_preset, "Confirming preset dialog deducts missing parts RUB")
+	_assert(not is_instance_valid(wb.active_confirm_dialog) and int(GameManager.current_world_data["player"]["rubles"]) < rubles_before_preset, "Confirming preset dialog deducts missing parts SCR")
 
 	var rubles_before_w_rep: int = int(GameManager.current_world_data["player"]["rubles"])
 	wb._repair_selected_weapon(false)
 	_assert(is_instance_valid(wb.active_confirm_dialog) and int(GameManager.current_world_data["player"]["rubles"]) == rubles_before_w_rep, "Workbench weapon repair waits for confirmation dialog")
 	var w_cbtn := wb.active_confirm_dialog.find_child("ConfirmBtn", true, false) as Button
 	w_cbtn.pressed.emit()
-	_assert(int(GameManager.current_world_data["player"]["rubles"]) < rubles_before_w_rep and absf(float(wb.wb_selected_weapon.get("durability", 0.0)) - 100.0) < 0.01, "Confirming weapon repair deducts RUB and restores durability")
+	_assert(int(GameManager.current_world_data["player"]["rubles"]) < rubles_before_w_rep and absf(float(wb.wb_selected_weapon.get("durability", 0.0)) - 100.0) < 0.01, "Confirming weapon repair deducts SCR and restores durability")
 
 	var rubles_before_a_rep: int = int(GameManager.current_world_data["player"]["rubles"])
 	wb._repair_equipped_armor("vest", false)
 	_assert(is_instance_valid(wb.active_confirm_dialog) and int(GameManager.current_world_data["player"]["rubles"]) == rubles_before_a_rep, "Workbench armor repair waits for confirmation dialog")
 	var a_cbtn := wb.active_confirm_dialog.find_child("ConfirmBtn", true, false) as Button
 	a_cbtn.pressed.emit()
-	_assert(int(GameManager.current_world_data["player"]["rubles"]) < rubles_before_a_rep and absf(float(wb.equipment_data["vest"].get("durability", 0.0)) - 40.0) < 0.01, "Confirming armor repair deducts RUB and restores armor durability")
+	_assert(int(GameManager.current_world_data["player"]["rubles"]) < rubles_before_a_rep and absf(float(wb.equipment_data["vest"].get("durability", 0.0)) - 40.0) < 0.01, "Confirming armor repair deducts SCR and restores armor durability")
 
 	hideout.queue_free()
 	await get_tree().process_frame

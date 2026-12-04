@@ -302,10 +302,10 @@ func _add_money(amount: int) -> void:
 		# 은신처 UI 갱신 (열려있다면)
 		var cur_scene = get_tree().current_scene
 		if cur_scene and "money_label" in cur_scene and cur_scene.money_label:
-			cur_scene.money_label.text = "자금: %d RUB" % cur_rubles
+			cur_scene.money_label.text = "자금: %d SCR" % cur_rubles
 			
 		if EventBus.has_signal("event_logged"):
-			EventBus.event_logged.emit("[icon:money] 자금 치트: +%d RUB (총 %d RUB)" % [amount, cur_rubles])
+			EventBus.event_logged.emit("[icon:money] 자금 치트: +%d SCR (총 %d SCR)" % [amount, cur_rubles])
 
 func _heal_all_stats() -> void:
 	if SoundManager: SoundManager.play("menu_select")

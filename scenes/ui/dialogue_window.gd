@@ -18,7 +18,7 @@ func _ready() -> void:
 	visible = false
 
 func start_dialogue(npc_data: Dictionary) -> void:
-	# npc_data = {"name": "프라포", "lines": ["안녕하세요.", "반갑습니다."]}
+	# npc_data = {"name": "하르트", "lines": ["안녕하세요.", "반갑습니다."]}
 	name_label.text = npc_data.get("name", "NPC")
 	current_dialogue = npc_data.get("lines", ["..."])
 	current_line_idx = 0

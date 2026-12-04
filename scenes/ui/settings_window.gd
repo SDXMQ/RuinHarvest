@@ -27,6 +27,9 @@ var resolutions: Array[Vector2i] = [
 var integer_scale_btn: CheckButton = null
 var _auto_update_btn: CheckButton = null
 var _pin_legacy_btn: CheckButton = null
+var _binding_buttons: Dictionary = {} # action id -> Button
+var _capturing_action: String = ""
+var _controls_hint: Label = null
 
 const VersionManagerWindowScript = preload("res://scenes/ui/version_manager_window.gd")
 const PatchNotesWindowScript = preload("res://scenes/ui/patch_notes_window.gd")
@@ -75,6 +78,15 @@ func _ready() -> void:
 			embed_lbl.add_theme_font_size_override("font_size", 11)
 			embed_lbl.add_theme_color_override("font_color", Color(0.88, 0.80, 0.55))
 			video_vbox.add_child(embed_lbl)
+		_add_setting_toggle(video_vbox, "PostProcessBtn", "후처리 효과 (비네트·블룸·색수차)", "enable_post_process",
+			"화면 후처리 셰이더를 켜거나 끕니다. 저사양 PC에서는 끄면 프레임이 개선됩니다.")
+		_add_setting_toggle(video_vbox, "ShowFpsBtn", "성능 정보 표시 (FPS·좌표)", "show_fps",
+			"레이드 화면 우상단에 FPS와 현재 좌표를 표시합니다.")
+	var gameplay_vbox: VBoxContainer = get_node_or_null("Panel/VBox/TabContainer/게임플레이/VBox") as VBoxContainer
+	if gameplay_vbox:
+		_add_setting_toggle(gameplay_vbox, "ScreenShakeBtn", "화면 흔들림", "screen_shake",
+			"폭발·피격·사격 시 화면 흔들림을 켜거나 끕니다. 멀미가 있다면 끄는 것을 권장합니다.")
+		_setup_language_option(gameplay_vbox)
 			
 	# 로그 개수 슬라이더 초기화
 	if GameSettings:
@@ -106,7 +118,156 @@ func _ready() -> void:
 	var close_btn = $Panel/VBox/Header/CloseBtn
 	if close_btn:
 		close_btn.pressed.connect(_on_close_pressed)
+	_setup_controls_tab()
 	_setup_version_tab()
+
+## 씬에 있던 언어 선택(비활성 상태)을 살려 한국어/English 중 고르면 바로 적용·저장한다.
+## 언어 선택 문구는 어느 언어에서도 알아볼 수 있게 번역하지 않는다.
+func _setup_language_option(parent: Control) -> void:
+	var opt := parent.get_node_or_null("LanguageOpt") as OptionButton
+	if opt == null:
+		return
+	var lbl := parent.get_node_or_null("Label") as Label
+	if lbl:
+		lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	opt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	opt.disabled = false
+	opt.clear()
+	var current: String = GameSettings.language if GameSettings else "ko"
+	for i in I18nManager.SUPPORTED_LANGUAGES.size():
+		var lang: Dictionary = I18nManager.SUPPORTED_LANGUAGES[i]
+		opt.add_item(String(lang["label"]))
+		if lang["code"] == current:
+			opt.selected = i
+	opt.item_selected.connect(func(idx: int):
+		I18nManager.set_language(String(I18nManager.SUPPORTED_LANGUAGES[idx]["code"]))
+	)
+
+## GameSettings의 bool 속성 하나를 즉시 저장되는 CheckButton으로 연결한다.
+func _add_setting_toggle(parent: Control, node_name: String, label_text: String, setting_key: String, tooltip: String = "") -> CheckButton:
+	var btn := CheckButton.new()
+	btn.name = node_name
+	btn.text = label_text
+	btn.tooltip_text = tooltip
+	btn.button_pressed = bool(GameSettings.get(setting_key)) if GameSettings else false
+	btn.toggled.connect(func(on: bool):
+		if GameSettings:
+			GameSettings.set(setting_key, on)
+			GameSettings.save_settings()
+	)
+	parent.add_child(btn)
+	return btn
+
+func _setup_controls_tab() -> void:
+	var tab_cont := get_node_or_null("Panel/VBox/TabContainer") as TabContainer
+	if not tab_cont or tab_cont.has_node("조작"):
+		return
+	var margin := MarginContainer.new()
+	margin.name = "조작"
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	tab_cont.add_child(margin)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	margin.add_child(vbox)
+
+	_controls_hint = Label.new()
+	_controls_hint.name = "ControlsHint"
+	_controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_controls_hint.add_theme_font_size_override("font_size", 11)
+	vbox.add_child(_controls_hint)
+	_set_controls_hint("")
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.name = "BindingGrid"
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 4)
+	scroll.add_child(grid)
+	for spec in InputBindings.get_rebindable_actions():
+		var action: String = spec["id"]
+		var lbl := Label.new()
+		lbl.text = String(spec["label"])
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.add_theme_font_size_override("font_size", 12)
+		grid.add_child(lbl)
+		var btn := Button.new()
+		btn.name = "Bind_" + action
+		btn.custom_minimum_size = Vector2(150, 24)
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.text = InputBindings.get_binding_text(action)
+		btn.pressed.connect(_begin_capture.bind(action))
+		grid.add_child(btn)
+		_binding_buttons[action] = btn
+
+	var reset_btn := Button.new()
+	reset_btn.name = "ResetBindingsBtn"
+	reset_btn.text = "모든 조작 기본값으로 복원"
+	reset_btn.pressed.connect(func():
+		_capturing_action = ""
+		InputBindings.reset_all()
+		if GameSettings:
+			GameSettings.save_input_bindings()
+		_refresh_binding_buttons()
+		_set_controls_hint("모든 조작을 기본값으로 되돌렸습니다.")
+	)
+	vbox.add_child(reset_btn)
+
+	# 버전 탭보다 앞에 배치
+	var ver_tab := tab_cont.get_node_or_null("버전_레거시")
+	if ver_tab:
+		tab_cont.move_child(margin, ver_tab.get_index())
+
+func _set_controls_hint(msg: String) -> void:
+	if not _controls_hint:
+		return
+	if msg == "":
+		msg = "버튼을 누른 뒤 새 키나 마우스 버튼을 입력하세요 (Esc: 취소). 게임패드 조작은 고정입니다."
+	_controls_hint.text = msg
+
+func _refresh_binding_buttons() -> void:
+	for action in _binding_buttons.keys():
+		var btn: Button = _binding_buttons[action]
+		if is_instance_valid(btn):
+			btn.text = InputBindings.get_binding_text(action)
+
+func _begin_capture(action: String) -> void:
+	_refresh_binding_buttons()
+	_capturing_action = action
+	var btn: Button = _binding_buttons.get(action)
+	if btn:
+		btn.text = "[ 입력 대기... ]"
+	_set_controls_hint("'%s'에 지정할 키나 마우스 버튼을 누르세요. (Esc: 취소)" % String(InputBindings.get_action_spec(action).get("label", action)))
+
+## 키 지정 확정. 다른 액션이 같은 입력을 쓰고 있으면 두 액션의 입력을 맞바꾼다.
+func apply_captured_binding(action: String, ev: InputEvent) -> void:
+	var new_ev: InputEvent = InputBindings.deserialize_event(InputBindings.serialize_event(ev))
+	if new_ev == null:
+		return
+	var previous: Array = InputBindings.get_kbm_events(action)
+	var conflict := InputBindings.find_conflict(action, new_ev)
+	InputBindings.set_kbm_events(action, [new_ev])
+	var msg := "'%s' → %s" % [String(InputBindings.get_action_spec(action).get("label", action)), InputBindings.event_to_text(new_ev)]
+	if conflict != "":
+		var remaining: Array = []
+		for e in InputBindings.get_kbm_events(conflict):
+			if InputBindings.find_conflict(conflict, e) != action:
+				remaining.append(e)
+		if remaining.is_empty() and previous.size() > 0:
+			remaining.append(previous[0])
+		InputBindings.set_kbm_events(conflict, remaining)
+		msg += "  (겹치던 '%s'은(는) %s(으)로 변경)" % [String(InputBindings.get_action_spec(conflict).get("label", conflict)), InputBindings.get_binding_text(conflict)]
+	if GameSettings:
+		GameSettings.save_input_bindings()
+	_refresh_binding_buttons()
+	_set_controls_hint(msg)
 
 func _setup_version_tab() -> void:
 	var tab_cont := get_node_or_null("Panel/VBox/TabContainer") as TabContainer
@@ -255,6 +416,20 @@ func _on_volume_changed(bus_name: String, value: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _capturing_action != "":
+		var is_key: bool = event is InputEventKey and event.pressed and not event.echo
+		var is_mouse: bool = event is InputEventMouseButton and event.pressed
+		if is_key or is_mouse:
+			var action := _capturing_action
+			_capturing_action = ""
+			if is_key and (event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE):
+				_refresh_binding_buttons()
+				_set_controls_hint("변경을 취소했습니다.")
+			else:
+				apply_captured_binding(action, event)
+			if get_viewport():
+				get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("pause"):

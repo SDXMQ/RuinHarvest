@@ -336,11 +336,11 @@ func _test_split_channel_flea_overflow_exploits() -> void:
 	await get_tree().process_frame
 
 	h_full._buy_item("1레벨_방탄복", 1, 5000)
-	_assert(int(GameManager.current_world_data["player"]["rubles"]) == 50000, "_buy_item() rejects purchase without charging RUB when bag+stash are full")
+	_assert(int(GameManager.current_world_data["player"]["rubles"]) == 50000, "_buy_item() rejects purchase without charging SCR when bag+stash are full")
 
 	var fake_listing: Dictionary = {"id": 9999, "item_name": "1레벨_방탄복", "count": 1, "stock_remaining": 1, "sold_out": false, "price": 5000, "is_player": false}
 	h_full._buy_market_item(fake_listing, 5000)
-	_assert(int(GameManager.current_world_data["player"]["rubles"]) == 50000 and int(fake_listing["stock_remaining"]) == 1, "_buy_market_item() rejects purchase without charging RUB or draining stock when full")
+	_assert(int(GameManager.current_world_data["player"]["rubles"]) == 50000 and int(fake_listing["stock_remaining"]) == 1, "_buy_market_item() rejects purchase without charging SCR or draining stock when full")
 
 	HideoutProgression.refresh_progression_tab(h_full, h_full.progression_tab)
 	var quest_btn: Button = _find_button_by_text(h_full.progression_tab, "의뢰 완수 및 보상 수령")
@@ -363,7 +363,7 @@ func _test_split_channel_flea_overflow_exploits() -> void:
 	rw.setup(player, null)
 	await get_tree().process_frame
 	var fulton_ok: bool = rw.request_fulton_extract_item(watch_uid)
-	_assert(not fulton_ok and int(GameManager.current_world_data["player"]["rubles"]) == 50000 and player.inventory_grid.has_item("금시계", 1), "Fulton extract rejects without charging 2,000 RUB or deleting item when Hideout stash is full")
+	_assert(not fulton_ok and int(GameManager.current_world_data["player"]["rubles"]) == 50000 and player.inventory_grid.has_item("금시계", 1), "Fulton extract rejects without charging 2,000 SCR or deleting item when Hideout stash is full")
 
 	rw.queue_free()
 	player.queue_free()
@@ -981,7 +981,7 @@ func _test_issue5_minor_fixes_regressions() -> void:
 	elif FileAccess.file_exists(GameSettings.SETTINGS_FILE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.SETTINGS_FILE_PATH))
 
-	# 8. Corpse separate equipment slots + Tarkov progressive backpack search
+	# 8. Corpse separate equipment slots + progressive backpack search
 	var fake_scene_script := GDScript.new()
 	fake_scene_script.source_code = "extends Node2D\nvar container_inventories: Dictionary = {}\nvar container_titles: Dictionary = {}\n"
 	fake_scene_script.reload()
@@ -1000,7 +1000,7 @@ func _test_issue5_minor_fixes_regressions() -> void:
 		{"id": "AK_리시버", "amount": 1},
 		{"id": "2레벨_헬멧", "amount": 1},
 		{"id": "2레벨_방탄복", "amount": 1},
-		{"id": "Scav 인식표", "amount": 1},
+		{"id": "넝마단 인식표", "amount": 1},
 		{"id": "붕대", "amount": 1}
 	]
 	raider._spawn_corpse_loot_box(test_drops)

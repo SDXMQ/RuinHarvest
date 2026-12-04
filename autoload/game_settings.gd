@@ -344,6 +344,7 @@ var show_fps: bool = false
 var screen_shake: bool = true
 var particles_quality: int = 2 # 0: 끄기, 1: 30%, 2: 70%, 3: 100%
 var max_event_logs: int = 3 # 왼쪽 HUD 이벤트 로그 최대 표시 개수
+var custom_bindings: Dictionary = {} # 플레이어가 바꾼 키보드·마우스 조작 (InputBindings 직렬화 형식)
 var movement_mode: int = 0 # 0: 기본 이동 (화면 상하좌우 WASD), 1: 시선 기준 이동 (마우스 방향 WASD)
 
 # 버전·업데이트·패치노트·튜토리얼 상태
@@ -358,7 +359,7 @@ var vignette_intensity: float = 0.6
 var bloom_intensity: float = 0.4
 var chromatic_aberration: float = 0.3
 
-const SETTINGS_FILE_PATH: String = "user://game_settings.json"
+var SETTINGS_FILE_PATH: String = UserDataPaths.root() + "game_settings.json"
 
 func _ready() -> void:
 	setup_default_input_map()
@@ -401,38 +402,9 @@ func toggle_fullscreen() -> void:
 	save_settings()
 
 func setup_default_input_map() -> void:
-	var bindings = {
-		"move_up": [KEY_W, KEY_UP],
-		"move_down": [KEY_S, KEY_DOWN],
-		"move_left": [KEY_A, KEY_LEFT],
-		"move_right": [KEY_D, KEY_RIGHT],
-		"interact": [KEY_E],
-		"sprint": [KEY_SHIFT],
-		"crouch": [KEY_CTRL],
-		"inventory": [KEY_TAB, KEY_I],
-		"crafting": [KEY_C],
-		"map_toggle": [KEY_M],
-		"pause": [KEY_ESCAPE],
-		"reload": [KEY_R]
-	}
-	
-	for action in bindings.keys():
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-		for key in bindings[action]:
-			var ev = InputEventKey.new()
-			ev.physical_keycode = key
-			ev.keycode = key
-			if not InputMap.action_has_event(action, ev):
-				InputMap.action_add_event(action, ev)
-	
-	# 마우스 액션 등록
-	if not InputMap.has_action("attack"):
-		InputMap.add_action("attack")
-		var mb_left = InputEventMouseButton.new()
-		mb_left.button_index = MOUSE_BUTTON_LEFT
-		InputMap.action_add_event("attack", mb_left)
-		
+	# 모든 조작의 기본 키보드·마우스·게임패드 입력은 InputBindings에서 관리
+	InputBindings.apply_defaults()
+
 	if not InputMap.has_action("drop_item"):
 		InputMap.add_action("drop_item")
 		var mb_right = InputEventMouseButton.new()
@@ -517,6 +489,11 @@ func apply_audio_settings() -> void:
 	_apply_bus_volume("BGM", bgm_volume)
 	_apply_bus_volume("SFX", sfx_volume)
 
+## 현재 InputMap의 키 설정을 custom_bindings로 반영하고 저장한다.
+func save_input_bindings() -> void:
+	custom_bindings = InputBindings.export_custom_bindings()
+	save_settings()
+
 func save_settings() -> void:
 	var data: Dictionary = {
 		"resolution_index": resolution_index,
@@ -532,6 +509,7 @@ func save_settings() -> void:
 		"particles_quality": particles_quality,
 		"max_event_logs": max_event_logs,
 		"movement_mode": movement_mode,
+		"custom_bindings": custom_bindings,
 		"auto_update_enabled": auto_update_enabled,
 		"pinned_version_tag": pinned_version_tag,
 		"last_seen_patch_version": last_seen_patch_version,
@@ -541,6 +519,9 @@ func save_settings() -> void:
 		"bloom_intensity": bloom_intensity,
 		"chromatic_aberration": chromatic_aberration
 	}
+	var settings_dir := SETTINGS_FILE_PATH.get_base_dir()
+	if not DirAccess.dir_exists_absolute(settings_dir):
+		DirAccess.make_dir_recursive_absolute(settings_dir)
 	var file := FileAccess.open(SETTINGS_FILE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data, "\t"))
@@ -569,6 +550,9 @@ func load_settings() -> void:
 			particles_quality = d.get("particles_quality", particles_quality)
 			max_event_logs = d.get("max_event_logs", max_event_logs)
 			movement_mode = clampi(int(d.get("movement_mode", movement_mode)), 0, 1)
+			var cb = d.get("custom_bindings", {})
+			custom_bindings = cb if cb is Dictionary else {}
+			InputBindings.apply_custom_bindings(custom_bindings)
 			auto_update_enabled = bool(d.get("auto_update_enabled", auto_update_enabled))
 			pinned_version_tag = String(d.get("pinned_version_tag", pinned_version_tag)).strip_edges()
 			last_seen_patch_version = String(d.get("last_seen_patch_version", last_seen_patch_version)).strip_edges()

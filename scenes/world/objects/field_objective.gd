@@ -185,7 +185,7 @@ func complete_objective(player_node: Node2D = null) -> bool:
 	if EventBus.has_signal("noise_created"):
 		EventBus.noise_created.emit(global_position, 320.0, "beacon")
 	if EventBus.has_signal("event_logged"):
-		EventBus.event_logged.emit("[icon:star] %s 성공! (암호화된 SSD 확보 & 생존 탈출 시 +15,000 RUB 보너스)" % get_objective_title())
+		EventBus.event_logged.emit("[icon:star] %s 성공! (암호화된 SSD 확보 & 생존 탈출 시 +15,000 SCR 보너스)" % get_objective_title())
 	queue_redraw()
 	return true
 

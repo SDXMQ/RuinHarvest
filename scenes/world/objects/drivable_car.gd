@@ -361,8 +361,8 @@ func _physics_process(delta: float) -> void:
 
 	is_braking = false
 	if can_drive:
-		var throttle: float = float(int(Input.is_physical_key_pressed(KEY_W)) - int(Input.is_physical_key_pressed(KEY_S)))
-		var steer: float = float(int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)))
+		var throttle: float = Input.get_axis("move_down", "move_up")
+		var steer: float = Input.get_axis("move_left", "move_right")
 		if fuel > 0.0 and hp > 0.0:
 			if throttle > 0.0:
 				if current_speed < -10.0:

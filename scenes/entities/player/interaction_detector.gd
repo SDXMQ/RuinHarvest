@@ -31,7 +31,7 @@ func _on_player_damaged_interrupt(_amount: float, _source: String) -> void:
 func _process(delta: float) -> void:
 	if interact_cooldown > 0:
 		interact_cooldown -= delta
-	var e_pressed_now: bool = Input.is_physical_key_pressed(KEY_E)
+	var e_pressed_now: bool = Input.is_action_pressed("interact")
 	var e_just_pressed: bool = (e_pressed_now and not _e_key_was_pressed) or Input.is_action_just_pressed("interact")
 	_e_key_was_pressed = e_pressed_now
 	if not player or player.hp <= 0 or bool(player.get("_is_dying")) or player.get("ui_input_blocked"):
@@ -78,7 +78,7 @@ func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 		can_interact = true
 		var idata = ItemDatabase.get_item_data(closest_ground_item.item_id)
 		prompt_text = "[E] %s 줍기" % idata.get("name", closest_ground_item.item_id)
-		if Input.is_action_just_pressed("interact") or (Input.is_physical_key_pressed(KEY_E) and interact_cooldown <= 0.0):
+		if Input.is_action_just_pressed("interact") or (Input.is_action_pressed("interact") and interact_cooldown <= 0.0):
 			interact_cooldown = 0.3
 			var rem = 0
 			var orig_amt = closest_ground_item.amount
@@ -119,7 +119,7 @@ func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 		interactable_type = Vector2i(9, 2)
 		interactable_tile_pos = closest_corpse.get("corpse_tile_pos") if closest_corpse.get("corpse_tile_pos") != null else Vector2i(int(floor(closest_corpse.global_position.x / 32.0)), int(floor(closest_corpse.global_position.y / 32.0)))
 		interact_prompt.emit(true, prompt_text)
-		if interact_cooldown <= 0.0 and (Input.is_physical_key_pressed(KEY_E) or Input.is_action_just_pressed("interact")):
+		if interact_cooldown <= 0.0 and Input.is_action_pressed("interact"):
 			interact_cooldown = 0.35
 			object_interacted.emit(closest_corpse.global_position, interactable_tile_pos, interactable_type)
 		return
@@ -222,7 +222,7 @@ func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 	
 	# 창문 넘어가기 홀드 처리
 	if can_interact and TileManager.is_window_broken(interactable_type):
-		if Input.is_physical_key_pressed(KEY_E) or Input.is_action_pressed("interact"):
+		if Input.is_action_pressed("interact"):
 			vault_timer += delta
 			if player and player.has_node("Visuals"): player.get_node("Visuals").queue_redraw()
 			if vault_timer >= VAULT_DURATION:
@@ -246,7 +246,7 @@ func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 	
 	# 현장 퀘스트 단말기 3.0초 홀드 처리
 	if can_interact and interactable_type == Vector2i(8, 2) and is_instance_valid(active_objective_node):
-		if Input.is_physical_key_pressed(KEY_E) or Input.is_action_pressed("interact"):
+		if Input.is_action_pressed("interact"):
 			objective_hold_timer += delta
 			if active_objective_node.has_method("set_hold_progress"):
 				active_objective_node.set_hold_progress(objective_hold_timer / OBJECTIVE_HOLD_DURATION)
@@ -268,7 +268,7 @@ func _update_interaction(delta: float, e_just_pressed: bool = false) -> void:
 			active_objective_node.set_hold_progress(0.0)
 	
 	if can_interact and interact_cooldown <= 0.0 and not TileManager.is_window_broken(interactable_type) and interactable_type != Vector2i(8, 2):
-		if Input.is_physical_key_pressed(KEY_E) or Input.is_action_just_pressed("interact"):
+		if Input.is_action_pressed("interact"):
 			interact_cooldown = 0.35
 			object_interacted.emit(check_pos, interactable_tile_pos, interactable_type)
 

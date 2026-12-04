@@ -490,7 +490,7 @@ func _spawn_extraction_zones() -> void:
 			"type": 1, # VEHICLE
 			"name": "유료 탈출 지점 (장갑 SUV)",
 			"time": 2.0,
-			"desc": "급속 탈출 (3,000 RUB / 소요: 2.0초)"
+			"desc": "급속 탈출 (3,000 SCR / 소요: 2.0초)"
 		},
 		{
 			"type": 2, # BUNKER
@@ -595,16 +595,15 @@ func _input(event: InputEvent) -> void:
 		_open_inventory_window()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and player:
-		var kcode: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-		if kcode == KEY_T:
+	if not event.is_echo() and player:
+		if event.is_action_pressed("vehicle_trunk"):
 			var near_car := _get_nearby_or_active_drivable_car(72.0)
 			if near_car and near_car.get("trunk_inventory") != null:
 				if SoundManager:
 					SoundManager.play("car_trunk_open")
 				_open_loot_window(near_car.trunk_inventory, "전술 차량 트렁크")
 				get_viewport().set_input_as_handled()
-		elif kcode == KEY_R and not event.alt_pressed:
+		elif event.is_action_pressed("reload") and not event.alt_pressed:
 			var svc_car := _get_nearby_or_active_drivable_car(72.0)
 			if svc_car and (player.get("active_vehicle") == svc_car or _can_service_drivable_car(svc_car)):
 				_handle_vehicle_service(svc_car)
@@ -631,22 +630,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		
 	# 제작창 열기 (C 키)
-	if event.is_action_pressed("crafting") or (event is InputEventKey and event.physical_keycode == KEY_C and event.pressed):
+	if event.is_action_pressed("crafting"):
 		_open_crafting_window()
 		get_viewport().set_input_as_handled()
 		
 	# 총기 모딩창 열기 (B 키)
-	if event is InputEventKey and event.physical_keycode == KEY_B and event.pressed:
+	if event.is_action_pressed("weapon_mod"):
 		_open_weapon_modding_window()
 		get_viewport().set_input_as_handled()
 		
 	# 전술 지도 열기 (M 키)
-	if event.is_action_pressed("map") or (event is InputEventKey and event.physical_keycode == KEY_M and event.pressed):
+	if event.is_action_pressed("map"):
 		_open_map_window()
 		get_viewport().set_input_as_handled()
 
 	# 전술 무전기 열기 (U 키 — 가방에 무전기 보유 시)
-	if event is InputEventKey and event.physical_keycode == KEY_U and event.pressed and not event.echo:
+	if event.is_action_pressed("radio"):
 		if player_has_radio():
 			open_radio_window()
 		else:
@@ -889,7 +888,7 @@ func _on_field_objective_wave_triggered(obj_pos: Vector2, obj_kind: int) -> void
 	var spawn_ang = randf() * TAU
 	wave_enemy.position = obj_pos + Vector2.RIGHT.rotated(spawn_ang) * randf_range(220.0, 300.0)
 	if obj_kind == 0:
-		wave_enemy.enemy_type = 3 # 군사기지: 스캐브 1기
+		wave_enemy.enemy_type = 3 # 군사기지: 넝마단 1기
 	elif obj_kind == 1:
 		wave_enemy.enemy_type = 1 # 병원구역: 러너 1기
 	else:
@@ -964,6 +963,9 @@ func _update_weather_particles(delta: float) -> void:
 			particle_system.emit("fog", px, py, 2)
 
 func _process(delta: float) -> void:
+	# 보스가 죽어 시체 연출 뒤 사라지면 참조를 비운다(해제된 객체를 타입 인자로 넘기면 스크립트 오류)
+	if not is_instance_valid(boss_entity):
+		boss_entity = null
 	if player:
 		player.ui_input_blocked = _has_open_modal_window()
 		_update_vehicle_hud()
@@ -1063,9 +1065,13 @@ func _process(delta: float) -> void:
 				_spawn_enemy_near_player(randf_range(440.0, 680.0))
 		
 		if debug_label:
-			var cx = floor(player.global_position.x / (16 * 32))
-			var cy = floor(player.global_position.y / (16 * 32))
-			debug_label.text = "위치: (%.1f, %.1f) | 청크: (%d, %d)" % [player.global_position.x, player.global_position.y, cx, cy]
+			# 개발자 정보(FPS/좌표)는 설정의 '성능 정보 표시'를 켠 경우에만 노출
+			var show_dev: bool = GameSettings != null and GameSettings.show_fps
+			debug_label.visible = show_dev
+			if show_dev:
+				var cx = floor(player.global_position.x / (16 * 32))
+				var cy = floor(player.global_position.y / (16 * 32))
+				debug_label.text = "FPS: %d | 위치: (%.1f, %.1f) | 청크: (%d, %d)" % [Engine.get_frames_per_second(), player.global_position.x, player.global_position.y, cx, cy]
 
 func _get_current_ambient_color() -> Color:
 	if day_night_cycle_duration <= 0.0:

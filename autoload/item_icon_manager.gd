@@ -60,7 +60,7 @@ func save_all_icons_to_disk(force_overwrite: bool = true) -> int:
 		all_ids[str(p_id)] = true
 	for a_id in WeaponPartsDatabase.AMMO_TYPES.keys():
 		all_ids[str(a_id)] = true
-	for extra_id in ["무기고 열쇠", "보안 키카드", "항생제", "Scav 인식표", "초콜릿", "MP5_리시버", "함정", "탄약 케이스", "의약품 케이스", "무기 부품 상자", "인식표 지갑"]:
+	for extra_id in ["무기고 열쇠", "보안 키카드", "항생제", "넝마단 인식표", "초콜릿", "MP5_리시버", "함정", "탄약 케이스", "의약품 케이스", "무기 부품 상자", "인식표 지갑"]:
 		all_ids[extra_id] = true
 
 	var saved_count: int = 0

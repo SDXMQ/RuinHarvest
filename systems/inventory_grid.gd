@@ -2,7 +2,7 @@
 class_name InventoryGrid
 extends Node
 
-## 타르코프식 2D WxH 점유 맵 그리드 인벤토리 시스템
+## 2D WxH 점유 맵 그리드 인벤토리 시스템
 
 signal grid_changed
 
@@ -130,7 +130,7 @@ static func is_item_allowed_by_filter(item_id: String, filter_kind: String) -> b
 		"dogtag_key":
 			return (
 				item_type in ["dogtag", "key", "keycard"]
-				or resolved in ["Scav 인식표", "Scav 식별줄(Dogtag)", "무기고 열쇠", "보안 키카드"]
+				or resolved in ["넝마단 인식표", "Scav 인식표", "Scav 식별줄(Dogtag)", "무기고 열쇠", "보안 키카드"]
 				or resolved.contains("인식표")
 				or resolved.contains("식별줄")
 				or resolved.contains("열쇠")
