@@ -27,15 +27,15 @@ Surviving a raid lets you bring everything in your backpack back to your hideout
 ## Key Features
 
 ### Hideout, Economy & Progression
-- **2D Grid Inventory & Secure Pouch (`InventoryGrid`):** Tarkov-style `WxH` grid inventory with item rotation (`R`), stack splitting, auto-sorting, quick-move/equip (`Ctrl+Click` / `Right-Click`), and a top-left **2x2 Secure Pouch** in the backpack that protects keys, keycards, ammo, and non-weapon/non-armor items on death.
-- **Equipment & Insurance:** Dedicated slots for Helmet, Armor Vest, Backpack (dynamically expands raid bag grid size), Footwear, Primary 1, Primary 2, Sidearm, and Throwable. Equipment can be insured for `1,500 RUB` prior to a raid.
+- **2D Grid Inventory & Secure Pouch (`InventoryGrid`):** `WxH` cell-occupancy grid inventory with item rotation (`R`), stack splitting, auto-sorting, quick-move/equip (`Ctrl+Click` / `Right-Click`), and a top-left **2x2 Secure Pouch** in the backpack that protects keys, keycards, ammo, and non-weapon/non-armor items on death.
+- **Equipment & Insurance:** Dedicated slots for Helmet, Armor Vest, Backpack (dynamically expands raid bag grid size), Footwear, Primary 1, Primary 2, Sidearm, and Throwable. Equipment can be insured for `1,500 SCR` prior to a raid.
 - **3 Traders (`ItemDatabase`):**
-  - **Prapor:** Firearms, receivers, ammo, armor, and attachments
-  - **Therapist:** Medical supplies, food, and water
-  - **Fence:** Crafting materials, tools, Long-Range Radio, Armory Keys, and Security Keycards
+  - **Quartermaster Hart:** Firearms, receivers, ammo, armor, and attachments
+  - **Dr. Noel:** Medical supplies, food, and water
+  - **Dock the Ragman:** Crafting materials, tools, Long-Range Radio, Armory Keys, and Security Keycards
 - **Dynamic Flea Market (`FleaMarket`):** Daily fluctuating market prices, player-listed sales (5% fee), and **Daily 2.5x Urgent Bounties** for high-value deliveries.
 - **Hideout Facilities & Trader Quests (`HideoutProgression`):**
-  - **4 Upgradeable Facilities (Lv. 1–3):** Stash Expansion (up to `10x24`), Med Station (bonus Max HP), Generator & Mining Rack (passive RUB income per survived raid), and Intel Center (trader purchase discounts & higher sell ratios).
+  - **4 Upgradeable Facilities (Lv. 1–3):** Stash Expansion (up to `10x24`), Med Station (bonus Max HP), Generator & Mining Rack (passive SCR income per survived raid), and Intel Center (trader purchase discounts & higher sell ratios).
   - **7 Trader Quests & Service Record:** Item delivery, kill contracts, field terminal hacking missions, and per-weapon mastery tracking.
 
 ### Modular Weapon Smithing & Shooting Range
@@ -47,18 +47,18 @@ Surviving a raid lets you bring everything in your backpack back to your hideout
 ### Procedural World, Combat & Survival
 - **Chunk-Based Procedural World (`WorldGenerator`):** `16x16` tile chunks (`32px` tiles) combining an orthogonal urban road grid with curved outer roads, multiple biomes (`residential`, `commercial`, `industrial`, `military`, `forest`), and **12 building presets**.
 - **Interactive Environments & Interiors:** Enterable building interiors (`building_interior_scene.gd`), toggleable doors, breakable windows (creating sound alerts), locked armory/medical vaults opened with keys/keycards, and power switches that restore interior lighting and unlock electronic security doors and bunker exits.
-- **Enemy Archetypes (`enemy.gd`):** `Zombie`, `Runner`, `Tank`, `Scav` (armed ranged), `Raider` (elite armed), `Boss` (commander with burst fire and grenades), and `Night Stalker` (low visibility in darkness unless lit by your flashlight).
+- **Enemy Archetypes (`enemy.gd`):** `Zombie`, `Runner`, `Tank`, `Ragpack` (armed ranged), `Raider` (elite armed), `Boss` (commander with burst fire and grenades), and `Night Stalker` (low visibility in darkness unless lit by your flashlight).
 - **Tactical Survival Systems (`SurvivalStats`):** HP, Stamina, Hunger, Thirst, Weight tiers (`35 kg` overweight stamina penalty; `50 kg+` sprint disabled & movement penalty), armor durability wear, weapon jamming/dry-fire, and status ailments (**Bleeding**, **Fracture**, **Infection**) cured through channeled consumables.
 - **Atmosphere & Dynamic Lighting:** Day/night cycle, shadow-casting directional flashlight (`F`), Night Vision Goggles (`N`), 6 weather types (`Clear`, `Cloudy`, `Rain`, `Heavy Rain`, `Fog`, `Storm` with lightning & thunder), and post-processing effects (vignette, bloom, chromatic aberration).
 - **Tactical Tools & Extraction (`main_world.gd`):**
   - Top HUD compass bar, Tactical Map (`M`), Field Crafting (`C`), and Field Weapon Modding (`B`).
   - **Tactical Radio (`U`, requires radio in backpack):** Recon frequency scans (enemies, supply drops, boss), emergency drone supply drops, and **Fulton Recovery** to extract a single item mid-raid.
   - **3 Field Objectives & Airdrops:** Hold `E` for `3.0s` at terminals/biosamplers/relays (triggering defense waves) to earn extraction bonuses and unlock bunker exits.
-  - **3 Extraction Types:** Standard (`7s`), Paid Armored Vehicle (`2s` for `3,000 RUB`), and Emergency Bunker (`5s`, unlocked via field objective / power restoration).
+  - **3 Extraction Types:** Standard (`7s`), Paid Armored Vehicle (`2s` for `3,000 SCR`), and Emergency Bunker (`5s`, unlocked via field objective / power restoration).
 
 ### Game Modes & Localization
-- **New Raid Presets & Custom Rules:** `Casual`, `Standard`, `Hardcore`, and `Custom` settings for zombie density, raid duration (`10 / 20 / 30 / 60 min` or `Infinite`), loot multiplier, day/night speed, starting RUB, and optional **Permadeath**.
-- **Sandbox Mode:** Custom multipliers up to `400%` zombie density/loot, up to `100,000 RUB` starting funds, instant safe return from the pause menu, and an in-game Item Spawner (`F1`).
+- **New Raid Presets & Custom Rules:** `Casual`, `Standard`, `Hardcore`, and `Custom` settings for zombie density, raid duration (`10 / 20 / 30 / 60 min` or `Infinite`), loot multiplier, day/night speed, starting SCR, and optional **Permadeath**.
+- **Sandbox Mode:** Custom multipliers up to `400%` zombie density/loot, up to `100,000 SCR` starting funds, instant safe return from the pause menu, and an in-game Item Spawner (`F1`).
 - **Bilingual Support (`I18nManager`):** Supports Korean (`ko`) and English (`en`) via `resources/i18n/translations.csv` *(note: parts of the in-game UI and item names are Korean-first)*.
 
 ---
