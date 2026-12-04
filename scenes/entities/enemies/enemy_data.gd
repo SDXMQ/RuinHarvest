@@ -119,7 +119,7 @@ static func roll_loot_drops(enemy_type: int) -> Array:
 			]
 			drops.append(pool.pick_random())
 		3: # SCAV
-			drops.append({"id": "Scav 인식표", "amount": 1})
+			drops.append({"id": "넝마단 인식표", "amount": 1})
 			var ammo_pool: Array = [
 				{"id": "9mm", "amount": randi_range(12, 24)},
 				{"id": ".45ACP", "amount": randi_range(10, 20)},
@@ -141,7 +141,7 @@ static func roll_loot_drops(enemy_type: int) -> Array:
 				]
 				drops.append(gear_pool.pick_random())
 		4: # RAIDER
-			drops.append({"id": "Scav 인식표", "amount": 1})
+			drops.append({"id": "넝마단 인식표", "amount": 1})
 			var ammo_pool: Array = [
 				{"id": "5.56mm", "amount": randi_range(18, 30)},
 				{"id": "7.62mm", "amount": randi_range(18, 30)},
@@ -175,7 +175,7 @@ static func roll_loot_drops(enemy_type: int) -> Array:
 			if randf() < 0.35:
 				drops.append({"id": "보안 키카드" if randf() < 0.5 else "무기고 열쇠", "amount": 1})
 		5: # BOSS
-			drops.append({"id": "Scav 인식표", "amount": 2})
+			drops.append({"id": "넝마단 인식표", "amount": 2})
 			var boss_parts: Dictionary = {
 				"barrel": "정밀_롱헤비_총열",
 				"muzzle": "소음기",
@@ -238,7 +238,7 @@ static func spawn_corpse_loot_box(enemy: Node2D, enemy_type: int, drops: Array, 
 				if found_free:
 					break
 
-	var title: String = "[icon:backpack] 스캐브 유품 가방"
+	var title: String = "[icon:backpack] 넝마단 유품 가방"
 	var rank: int = 3
 	if enemy_type == 4: # RAIDER
 		title = "[icon:backpack] 정예 레이더 군장 상자"

@@ -50,10 +50,10 @@ func _ready() -> void:
 	
 	# 시작 소지금
 	money_opt.clear()
-	money_opt.add_item("1,000 루블", 0)
-	money_opt.add_item("5,000 루블", 1)
-	money_opt.add_item("25,000 루블", 2)
-	money_opt.add_item("100,000 루블", 3)
+	money_opt.add_item("1,000 스크립", 0)
+	money_opt.add_item("5,000 스크립", 1)
+	money_opt.add_item("25,000 스크립", 2)
+	money_opt.add_item("100,000 스크립", 3)
 	money_opt.selected = 1
 	
 	start_btn.pressed.connect(_on_start_pressed)

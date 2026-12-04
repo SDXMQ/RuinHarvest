@@ -112,9 +112,9 @@ func display_item(raw_item: Dictionary, data: Dictionary = {}) -> void:
 	var amt: int = int(item.get("amount", 1))
 	
 	if amt > 1:
-		meta_label.text = "[%s]  수량: %d개  |  무게: %.1fkg  |  가치: %d RUB" % [cat_str, amt, total_w, value * amt]
+		meta_label.text = "[%s]  수량: %d개  |  무게: %.1fkg  |  가치: %d SCR" % [cat_str, amt, total_w, value * amt]
 	else:
-		meta_label.text = "[%s]  무게: %.1fkg  |  가치: %d RUB" % [cat_str, total_w, value]
+		meta_label.text = "[%s]  무게: %.1fkg  |  가치: %d SCR" % [cat_str, total_w, value]
 	
 	# 4. 설명 텍스트
 	var desc: String = str(data.get("description", ""))

@@ -35,7 +35,7 @@ const FACILITIES: Dictionary = {
 	"bitcoin_farm": {
 		"name": "발전기 & 채굴 서버렉",
 		"icon": "power",
-		"desc": "레이드에서 생존 복귀할 때마다 고정 패시브 수익(RUB)을 창출합니다.",
+		"desc": "레이드에서 생존 복귀할 때마다 고정 패시브 수익(SCR)을 창출합니다.",
 		"max_level": 3,
 		"levels": [
 			{"rubles": 5000, "items": {"폐전선": 2, "비상용 배터리": 1}, "income": 1500},
@@ -59,7 +59,7 @@ const FACILITIES: Dictionary = {
 const QUESTS: Array = [
 	{
 		"id": "q_therapist_1",
-		"trader": "테라피스트",
+		"trader": "노엘",
 		"title": "[의뢰 1] 응급 의료 물자 확보",
 		"desc": "생존자 치료를 위해 붕대 2개와 생수 1병을 창고나 가방에서 납품하십시오.",
 		"req_items": {"붕대": 2, "생수": 1},
@@ -70,7 +70,7 @@ const QUESTS: Array = [
 	},
 	{
 		"id": "q_prapor_1",
-		"trader": "프라포",
+		"trader": "하르트",
 		"title": "[의뢰 2] 폐허 정찰 및 감염체 토벌",
 		"desc": "레이드에서 적(좀비 또는 약탈자)을 누적 5명 이상 처치하십시오.",
 		"req_items": {},
@@ -81,7 +81,7 @@ const QUESTS: Array = [
 	},
 	{
 		"id": "q_fence_1",
-		"trader": "펜스",
+		"trader": "도크",
 		"title": "[의뢰 3] 은신처 보수용 고철 수거",
 		"desc": "고철 2개와 폐전선 1개를 찾아 납품하십시오.",
 		"req_items": {"고철": 2, "폐전선": 1},
@@ -92,9 +92,9 @@ const QUESTS: Array = [
 	},
 	{
 		"id": "q_prapor_2",
-		"trader": "프라포",
-		"title": "[의뢰 4] 무장 스캐브 소탕 작전",
-		"desc": "총기로 무장한 인간형 적(스캐브/레이더)을 누적 3명 이상 처치하십시오.",
+		"trader": "하르트",
+		"title": "[의뢰 4] 무장 넝마단 소탕 작전",
+		"desc": "총기로 무장한 인간형 적(넝마단/레이더)을 누적 3명 이상 처치하십시오.",
 		"req_items": {},
 		"req_kills": 0,
 		"req_human_kills": 3,
@@ -103,7 +103,7 @@ const QUESTS: Array = [
 	},
 	{
 		"id": "q_therapist_2",
-		"trader": "테라피스트",
+		"trader": "노엘",
 		"title": "[의뢰 5] 중증 외상 수술 키트 조달",
 		"desc": "구급상자 1개와 진통제 2개를 조달하여 납품하십시오.",
 		"req_items": {"구급상자": 1, "진통제": 2},
@@ -114,7 +114,7 @@ const QUESTS: Array = [
 	},
 	{
 		"id": "q_fence_2",
-		"trader": "펜스",
+		"trader": "도크",
 		"title": "[의뢰 6] 기밀 전자부품 회수",
 		"desc": "CPU 1개 또는 암호화된 SSD 1개를 확보하여 CPU 1개를 납품하십시오.",
 		"req_items": {"CPU": 1},
@@ -125,7 +125,7 @@ const QUESTS: Array = [
 	},
 	{
 		"id": "q_field_terminal_1",
-		"trader": "펜스",
+		"trader": "도크",
 		"title": "[의뢰 7] 랜드마크 기밀 단말기 해킹 작전",
 		"desc": "레이드 현장의 랜드마크 단말기에서 [E] 키를 3.0초간 홀드해 신호를 송출하고 암호화된 SSD를 회수하십시오.",
 		"req_items": {"암호화된 SSD": 1},
@@ -178,9 +178,9 @@ static func get_trader_sell_bonus_only(world_data: Dictionary) -> float:
 	return float(levels[mini(lv - 1, levels.size() - 1)].get("sell_bonus", 0.0))
 
 const TRADER_QUEST_NAMES: Dictionary = {
-	"prapor": "프라포",
-	"therapist": "테라피스트",
-	"fence": "펜스"
+	"prapor": "하르트",
+	"therapist": "노엘",
+	"fence": "도크"
 }
 
 const TRADER_LOYALTY_THRESHOLDS: Dictionary = {
@@ -649,7 +649,7 @@ static func execute_dogtag_barter(trade_id: String, _world_data: Dictionary, pla
 	if trade.is_empty():
 		return {"success": false, "reason": "invalid_trade"}
 	var cost_tags := int(trade.get("cost_tags", 5))
-	var have_tags := count_total_item("Scav 인식표", player_grid, stash_grid)
+	var have_tags := count_total_item("넝마단 인식표", player_grid, stash_grid)
 	if have_tags < cost_tags:
 		return {"success": false, "reason": "not_enough_tags", "have": have_tags, "need": cost_tags}
 	var reward_id := String(trade.get("reward_id", ""))
@@ -658,7 +658,7 @@ static func execute_dogtag_barter(trade_id: String, _world_data: Dictionary, pla
 	var fallback_grid: InventoryGrid = player_grid if target_grid == stash_grid else stash_grid
 	if target_grid == null and fallback_grid == null:
 		return {"success": false, "reason": "no_grid"}
-	consume_total_item("Scav 인식표", cost_tags, player_grid, stash_grid)
+	consume_total_item("넝마단 인식표", cost_tags, player_grid, stash_grid)
 	var rem := reward_amt
 	if target_grid:
 		rem = target_grid.auto_add_item(reward_id, rem)
@@ -667,7 +667,7 @@ static func execute_dogtag_barter(trade_id: String, _world_data: Dictionary, pla
 	if rem >= reward_amt:
 		# 공간 부족 시 인식표 복구
 		if target_grid:
-			target_grid.auto_add_item("Scav 인식표", cost_tags)
+			target_grid.auto_add_item("넝마단 인식표", cost_tags)
 		return {"success": false, "reason": "inventory_full"}
 	return {
 		"success": true,
@@ -760,7 +760,7 @@ static func get_service_record_data(world_data: Dictionary, player_grid: Invento
 	var kills_total := int(p_data.get("kills_total", 0))
 	var human_kills := int(p_data.get("human_kills", 0))
 	var boss_kills := int(p_data.get("boss_kills", 0))
-	var dogtag_count := count_total_item("Scav 인식표", player_grid, stash_grid)
+	var dogtag_count := count_total_item("넝마단 인식표", player_grid, stash_grid)
 	var mastered: Array[String] = []
 	for w_id in TRACKED_MASTERY_WEAPONS:
 		if get_weapon_kill_count(world_data, w_id) >= WEAPON_MASTERY_KILL_THRESHOLD:
@@ -943,7 +943,7 @@ static func try_repair_shelter(w_data: Dictionary, p_grid: InventoryGrid, s_grid
 	if cur_rub < req_rub or have_scrap < req_scrap or have_wood < req_wood:
 		return {
 			"ok": false,
-			"msg": "보수 자원 부족 (%d RUB, 고철 %d/%d, 나무 %d/%d)" % [req_rub, have_scrap, req_scrap, have_wood, req_wood],
+			"msg": "보수 자원 부족 (%d SCR, 고철 %d/%d, 나무 %d/%d)" % [req_rub, have_scrap, req_scrap, have_wood, req_wood],
 			"repaired": 0.0
 		}
 	w_data["player"]["rubles"] = cur_rub - req_rub
@@ -974,7 +974,7 @@ static func try_upgrade_defense(def_id: String, w_data: Dictionary, p_grid: Inve
 		w_data["player"] = {}
 	var cur_rub: int = int(w_data["player"].get("rubles", 0))
 	if cur_rub < req_rub:
-		return {"ok": false, "msg": "자금이 부족합니다. (필요: %d RUB)" % req_rub}
+		return {"ok": false, "msg": "자금이 부족합니다. (필요: %d SCR)" % req_rub}
 	var req_items: Dictionary = next_req.get("items", {})
 	for it_id in req_items.keys():
 		if count_total_item(String(it_id), p_grid, s_grid) < int(req_items[it_id]):

@@ -144,13 +144,13 @@ func _load_all_items():
 		items["고급 치료킷"]["effects"]["cures_infection"] = true
 		items["고급 치료킷"]["effects"]["cures_bleeding"] = true
 		items["고급 치료킷"]["effects"]["cures_fracture"] = true
-	if not items.has("Scav 인식표"):
-		items["Scav 인식표"] = {
-			"id": "Scav 인식표",
-			"name": "Scav 인식표 (Dogtag)",
+	if not items.has("넝마단 인식표"):
+		items["넝마단 인식표"] = {
+			"id": "넝마단 인식표",
+			"name": "넝마단 인식표",
 			"category": ItemCategory.QUEST,
 			"type": "dogtag",
-			"description": "사살한 무장 스캐브·레이더·보스에게서 회수한 금속 군번줄입니다. 은신처 전술 기록실 전적 집계 및 고가 납품에 사용됩니다. (안전 컨테이너 보관 가능)",
+			"description": "사살한 무장 넝마단·레이더·보스에게서 회수한 금속 군번줄입니다. 은신처 전술 기록실 전적 집계 및 고가 납품에 사용됩니다. (안전 컨테이너 보관 가능)",
 			"stackable": true,
 			"max_stack": 10,
 			"weight": 0.05,
@@ -269,7 +269,7 @@ func _load_all_items():
 			"name": "인식표 지갑",
 			"category": ItemCategory.EQUIPMENT,
 			"type": "storage_case",
-			"description": "Scav 인식표와 열쇠·보안 키카드를 모아두는 전술 기밀 파우치입니다. 외부 2x2 칸만 차지하며 내부 6x6(36칸)을 제공합니다.",
+			"description": "넝마단 인식표와 열쇠·보안 키카드를 모아두는 전술 기밀 파우치입니다. 외부 2x2 칸만 차지하며 내부 6x6(36칸)을 제공합니다.",
 			"stackable": false,
 			"max_stack": 1,
 			"grid_w": 2,
@@ -390,7 +390,7 @@ var loot_tables: Dictionary = {
 # 3인 상인 데이터 정의 (우호도 Lv.1~Lv.4 해금 및 안정 소비재 공급)
 var traders: Dictionary = {
 	"prapor": {
-		"name": "프라포 (무기/군수품)",
+		"name": "보급관 하르트 (무기/군수품)",
 		"desc": "전직 군수 보급관. 무기·탄약·방어구·부품을 최고가(70%)로 매입하며 고등급 군용품을 해금합니다.",
 		"stock": [
 			{"id": "권총", "price": 18000, "min_level": 1},
@@ -419,7 +419,7 @@ var traders: Dictionary = {
 		]
 	},
 	"therapist": {
-		"name": "테라피스트 (의료/식량)",
+		"name": "닥터 노엘 (의료/식량)",
 		"desc": "응급 의사 출신. 의약품과 식량/음료를 최고가(75%)로 매입하며 구급 물자를 상시 공급합니다.",
 		"stock": [
 			{"id": "붕대", "price": 800, "min_level": 1},
@@ -435,7 +435,7 @@ var traders: Dictionary = {
 		]
 	},
 	"fence": {
-		"name": "펜스 (잡화/암시장)",
+		"name": "넝마상 도크 (잡화/암시장)",
 		"desc": "무엇이든 취급하는 브로커. 잡동사니·재료·기타 품목을 고르게 매입(55%)하며 특수 도구를 판매합니다.",
 		"stock": [
 			{"id": "고철", "price": 2000, "amount": 5, "min_level": 1},
@@ -469,9 +469,9 @@ func resolve_item_id(id: String) -> String:
 	if id in ["기밀_SSD", "기밀 SSD", "암호화된_SSD", "암호화된 SSD"]:
 		if items.has("암호화된 SSD"):
 			return "암호화된 SSD"
-	if id in ["Scav 식별줄(Dogtag)", "Scav 인식표 (Dogtag)", "Scav_인식표", "Scav 인식표"]:
-		if items.has("Scav 인식표"):
-			return "Scav 인식표"
+	if id in ["Scav 식별줄(Dogtag)", "Scav 인식표 (Dogtag)", "Scav_인식표", "Scav 인식표", "넝마단 인식표"]:
+		if items.has("넝마단 인식표"):
+			return "넝마단 인식표"
 	if items.has(id) or WeaponPartsDatabase.PARTS.has(id) or WeaponPartsDatabase.RECEIVERS.has(id):
 		return id
 	var id_space = id.replace("_", " ")

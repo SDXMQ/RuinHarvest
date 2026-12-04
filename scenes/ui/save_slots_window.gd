@@ -90,7 +90,7 @@ func _create_save_slot_card(info: Dictionary) -> Control:
 	if UiIconManager:
 		info_row.add_child(UiIconManager.create_icon_rect("money", 13))
 	var funds_lbl = Label.new()
-	funds_lbl.text = "소지금: %d 루블  |" % funds
+	funds_lbl.text = "소지금: %d 스크립  |" % funds
 	funds_lbl.add_theme_font_size_override("font_size", 12)
 	funds_lbl.add_theme_color_override("font_color", Color(0.7, 0.75, 0.8))
 	info_row.add_child(funds_lbl)

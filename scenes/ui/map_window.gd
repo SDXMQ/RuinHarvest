@@ -131,7 +131,7 @@ static func get_extraction_lock_info(z_type: int, objectives: Array = []) -> Dic
 	if z_type == 1:
 		var rubles: int = GameManager.get_player_rubles() if GameManager else 0
 		if rubles < 3000:
-			return {"locked": true, "reason": "잠김: 3,000R 필요"}
+			return {"locked": true, "reason": "잠김: 3,000 SCR 필요"}
 	elif z_type == 2:
 		var obj_done: bool = GameManager.is_bunker_extraction_unlocked(objectives) if GameManager else false
 		if not obj_done:

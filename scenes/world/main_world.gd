@@ -490,7 +490,7 @@ func _spawn_extraction_zones() -> void:
 			"type": 1, # VEHICLE
 			"name": "유료 탈출 지점 (장갑 SUV)",
 			"time": 2.0,
-			"desc": "급속 탈출 (3,000 RUB / 소요: 2.0초)"
+			"desc": "급속 탈출 (3,000 SCR / 소요: 2.0초)"
 		},
 		{
 			"type": 2, # BUNKER
@@ -888,7 +888,7 @@ func _on_field_objective_wave_triggered(obj_pos: Vector2, obj_kind: int) -> void
 	var spawn_ang = randf() * TAU
 	wave_enemy.position = obj_pos + Vector2.RIGHT.rotated(spawn_ang) * randf_range(220.0, 300.0)
 	if obj_kind == 0:
-		wave_enemy.enemy_type = 3 # 군사기지: 스캐브 1기
+		wave_enemy.enemy_type = 3 # 군사기지: 넝마단 1기
 	elif obj_kind == 1:
 		wave_enemy.enemy_type = 1 # 병원구역: 러너 1기
 	else:

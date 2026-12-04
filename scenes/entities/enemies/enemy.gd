@@ -202,7 +202,7 @@ func _scan_hostile_target() -> Node2D:
 		if p_dist <= detection_radius:
 			best_target = target_player
 			best_dist = p_dist
-	# AI vs AI 팩션 교전: 인간형 무장 세력(Scav/Raider/Boss) vs 감염체(Zombie/Runner/Tank)
+	# AI vs AI 팩션 교전: 인간형 무장 세력(넝마단/레이더/보스) vs 감염체(Zombie/Runner/Tank)
 	if not ignore_faction_infighting:
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node == self or not is_instance_valid(node) or node.get("hp") == null or node.hp <= 0:

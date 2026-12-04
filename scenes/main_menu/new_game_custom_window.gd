@@ -89,10 +89,10 @@ func _setup_options() -> void:
 	
 	# 시작 소지금
 	money_opt.clear()
-	money_opt.add_item("1,000 루블 (극빈)", 0)
-	money_opt.add_item("5,000 루블 (기본)", 1)
-	money_opt.add_item("15,000 루블 (여유)", 2)
-	money_opt.add_item("50,000 루블 (부유)", 3)
+	money_opt.add_item("1,000 스크립 (극빈)", 0)
+	money_opt.add_item("5,000 스크립 (기본)", 1)
+	money_opt.add_item("15,000 스크립 (여유)", 2)
+	money_opt.add_item("50,000 스크립 (부유)", 3)
 
 func _apply_preset(idx: int) -> void:
 	is_updating_preset = true

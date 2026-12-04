@@ -802,11 +802,11 @@ func _build_repair_controls() -> void:
 		UiIconManager.set_button(
 			rub_btn,
 			"wrench_blue" if missing > 0.1 else "ok",
-			"루블 수리 (%d RUB)" % rub_cost if missing > 0.1 else "내구도 100%",
+			"스크립 수리 (%d SCR)" % rub_cost if missing > 0.1 else "내구도 100%",
 			13
 		)
 	else:
-		rub_btn.text = "루블 수리 (%d RUB)" % rub_cost if missing > 0.1 else "내구도 100%"
+		rub_btn.text = "스크립 수리 (%d SCR)" % rub_cost if missing > 0.1 else "내구도 100%"
 	rub_btn.disabled = (missing <= 0.1 or cur_rubles < rub_cost)
 	rub_btn.pressed.connect(func(): _repair_selected_weapon(false))
 	btn_hbox.add_child(rub_btn)
@@ -855,7 +855,7 @@ func _build_repair_controls() -> void:
 		var ar_btn = Button.new()
 		ar_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ar_btn.add_theme_font_size_override("font_size", 10)
-		ar_btn.text = "%d RUB" % a_rub if a_miss > 0.1 else "완료"
+		ar_btn.text = "%d SCR" % a_rub if a_miss > 0.1 else "완료"
 		ar_btn.disabled = (a_miss <= 0.1 or cur_rubles < a_rub)
 		var cap_slot = a_slot
 		ar_btn.pressed.connect(func(): _repair_equipped_armor(cap_slot, false))
@@ -898,8 +898,8 @@ func _repair_selected_weapon(use_scrap: bool) -> void:
 			return
 		_show_confirm_dialog(
 			"[icon:wrench_blue] 무기 수리 확인",
-			"%s 내구도(%.0f → %.0f)를 수리하시겠습니까?\n소모 비용: %d RUB (보유: %d RUB)" % [w_name, cur_dur, max_dur, rub_cost, cur_rubles],
-			"%d RUB 결제 수리" % rub_cost,
+			"%s 내구도(%.0f → %.0f)를 수리하시겠습니까?\n소모 비용: %d SCR (보유: %d SCR)" % [w_name, cur_dur, max_dur, rub_cost, cur_rubles],
+			"%d SCR 결제 수리" % rub_cost,
 			func(): _execute_repair_selected_weapon(false)
 		)
 
@@ -948,8 +948,8 @@ func _repair_equipped_armor(slot_key: String, use_scrap: bool) -> void:
 			return
 		_show_confirm_dialog(
 			"[icon:shield] 방어구 수리 확인",
-			"%s 내구도(%.0f → %.0f)를 수리하시겠습니까?\n소모 비용: %d RUB (보유: %d RUB)" % [a_name, cur_dur, max_dur, rub_cost, cur_rubles],
-			"%d RUB 결제 수리" % rub_cost,
+			"%s 내구도(%.0f → %.0f)를 수리하시겠습니까?\n소모 비용: %d SCR (보유: %d SCR)" % [a_name, cur_dur, max_dur, rub_cost, cur_rubles],
+			"%d SCR 결제 수리" % rub_cost,
 			func(): _execute_repair_equipped_armor(slot_key, false)
 		)
 

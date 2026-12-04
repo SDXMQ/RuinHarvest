@@ -24,7 +24,7 @@ enum Category {
 @export var value: int = 0
 @export var effects: Dictionary = {}
 
-# Grid size for Tarkov-style inventory
+# Grid size for grid inventory
 @export var grid_w: int = 1
 @export var grid_h: int = 1
 

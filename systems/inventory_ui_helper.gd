@@ -2,7 +2,7 @@
 class_name InventoryUIHelper
 extends RefCounted
 
-## 타르코프식 2D 인벤토리 및 슬롯 상호작용 공통 UI 헬퍼
+## 2D 인벤토리 및 슬롯 상호작용 공통 UI 헬퍼
 ## 2D 그리드 셀 렌더링, 고스트 프리뷰, 슬롯 호환성 검사 및 스타일박스 하이라이트 공통 처리
 
 const CELL_SIZE: float = 36.0

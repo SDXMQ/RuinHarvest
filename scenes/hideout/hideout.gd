@@ -753,7 +753,7 @@ func _load_data() -> void:
 func _update_money_label() -> void:
 	if GameManager and not GameManager.current_world_data.is_empty():
 		var rubles = GameManager.current_world_data.get("player", {}).get("rubles", 5000)
-		money_label.text = "자금: %d RUB" % rubles
+		money_label.text = "자금: %d SCR" % rubles
 		_update_insurance_ui()
 
 func _update_insurance_ui() -> void:
@@ -769,9 +769,9 @@ func _update_insurance_ui() -> void:
 		insurance_btn.disabled = true
 	else:
 		if UiIconManager:
-			UiIconManager.set_button(insurance_btn, "shield", "장비 보험 가입 (1,500 RUB)", 15)
+			UiIconManager.set_button(insurance_btn, "shield", "장비 보험 가입 (1,500 SCR)", 15)
 		else:
-			insurance_btn.text = "장비 보험 가입 (1,500 RUB)"
+			insurance_btn.text = "장비 보험 가입 (1,500 SCR)"
 		insurance_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 		var rubles = int(GameManager.current_world_data.get("player", {}).get("rubles", 0))
 		insurance_btn.disabled = (rubles < 1500)
@@ -1791,7 +1791,7 @@ func _check_last_raid_result() -> void:
 			var r_integ: int = int(round(float(res.get("remaining_integrity", 100.0))))
 			var m_integ: int = int(round(float(res.get("max_integrity", 100.0))))
 			var def_rew: int = int(res.get("reward_rubles", 0))
-			desc_lines.append("남은 쉘터 내구도: %d / %d  |  방어 포상금: +%d RUB" % [r_integ, m_integ, def_rew])
+			desc_lines.append("남은 쉘터 내구도: %d / %d  |  방어 포상금: +%d SCR" % [r_integ, m_integ, def_rew])
 			_update_money_label()
 		elif res["result"] == "defense_lost":
 			if UiIconManager:
@@ -1802,7 +1802,7 @@ func _check_last_raid_result() -> void:
 			var lost_r: int = int(res.get("rubles_lost", 0))
 			desc_lines.append("적의 맹공에 방어선이 돌파되었습니다. (장착 장비는 안전하게 보존됨)")
 			if lost_r > 0:
-				desc_lines.append("긴급 복구 비용 차감: -%d RUB (시설 탭에서 쉘터 보수 권장)" % lost_r)
+				desc_lines.append("긴급 복구 비용 차감: -%d SCR (시설 탭에서 쉘터 보수 권장)" % lost_r)
 				_update_money_label()
 			
 		var ic := func(k: String) -> String:
@@ -1821,11 +1821,11 @@ func _check_last_raid_result() -> void:
 		var passive_inc = int(res.get("passive_income", 0))
 		var landmark_bon = int(res.get("landmark_bonus", 0))
 		if landmark_bon > 0:
-			desc_lines.append("%s랜드마크 현장 단말기 작전 보너스: +%d RUB" % [ic.call("signal"), landmark_bon])
+			desc_lines.append("%s랜드마크 현장 단말기 작전 보너스: +%d SCR" % [ic.call("signal"), landmark_bon])
 			_update_money_label()
 			
 		if passive_inc > 0:
-			desc_lines.append("%s발전기/채굴 서버 패시브 수익: +%d RUB" % [ic.call("power"), passive_inc])
+			desc_lines.append("%s발전기/채굴 서버 패시브 수익: +%d SCR" % [ic.call("power"), passive_inc])
 			_update_money_label()
 			
 		var sales_report = res.get("sales_report", {})
@@ -1835,7 +1835,7 @@ func _check_last_raid_result() -> void:
 			for s in completed_sales:
 				total_earned += int(s.get("earned", 0))
 			desc_lines.append("")
-			desc_lines.append("%s플리마켓 정산: 등록 물품 %d건 판매 완료 (+%d RUB)" % [ic.call("chart_up"), completed_sales.size(), total_earned])
+			desc_lines.append("%s플리마켓 정산: 등록 물품 %d건 판매 완료 (+%d SCR)" % [ic.call("chart_up"), completed_sales.size(), total_earned])
 			_update_money_label()
 		var returned_sales = sales_report.get("returned_items", [])
 		if returned_sales is Array and not returned_sales.is_empty():

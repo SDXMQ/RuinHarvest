@@ -298,13 +298,13 @@ static func refresh_trader_ui(ho: Control) -> void:
 		elif ho.current_trader_id == "prapor":
 			spec_hint = "특화 매입: 무기·탄약·장비·부품 70% (기타 48%)"
 		if cur_lv >= 4:
-			ho.trader_loyalty_label.text = "우호도 Lv.4 (최고 등급)  |  완료 의뢰 %d건  |  누적 거래 %d RUB  |  %s" % [q_cnt, spent, spec_hint]
+			ho.trader_loyalty_label.text = "우호도 Lv.4 (최고 등급)  |  완료 의뢰 %d건  |  누적 거래 %d SCR  |  %s" % [q_cnt, spent, spec_hint]
 			ho.trader_loyalty_bar.max_value = 100.0
 			ho.trader_loyalty_bar.value = 100.0
 		else:
 			var nq: int = int(l_info.get("next_quests", 1))
 			var ns: int = maxi(1, int(l_info.get("next_spent", 15000)))
-			ho.trader_loyalty_label.text = "우호도 Lv.%d → 다음 Lv.%d (의뢰 %d/%d건 · 누적 거래 %d/%d RUB)  |  %s" % [cur_lv, cur_lv + 1, q_cnt, nq, spent, ns, spec_hint]
+			ho.trader_loyalty_label.text = "우호도 Lv.%d → 다음 Lv.%d (의뢰 %d/%d건 · 누적 거래 %d/%d SCR)  |  %s" % [cur_lv, cur_lv + 1, q_cnt, nq, spent, ns, spec_hint]
 			ho.trader_loyalty_bar.max_value = float(ns)
 			ho.trader_loyalty_bar.value = float(mini(spent, ns))
 		ho.trader_loyalty_label.tooltip_text = ho.trader_loyalty_label.text
@@ -354,7 +354,7 @@ static func refresh_trader_ui(ho: Control) -> void:
 		hbox.add_child(name_lbl)
 
 		var price_lbl := Label.new()
-		price_lbl.text = "%d RUB" % price
+		price_lbl.text = "%d SCR" % price
 		price_lbl.add_theme_font_size_override("font_size", 12)
 		price_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2) if is_unlocked else Color(0.6, 0.55, 0.45))
 		hbox.add_child(price_lbl)
@@ -481,7 +481,7 @@ static func _refresh_sell_receipt_panel(ho: Control) -> void:
 			row.add_child(name_l)
 
 			var price_l := Label.new()
-			price_l.text = "+%d RUB" % fin if drop_amt <= 0 else "+%d (-%d)" % [fin, drop_amt]
+			price_l.text = "+%d SCR" % fin if drop_amt <= 0 else "+%d (-%d)" % [fin, drop_amt]
 			price_l.add_theme_font_size_override("font_size", 11)
 			price_l.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55) if drop_amt <= 0 else Color(1.0, 0.80, 0.35))
 			row.add_child(price_l)
@@ -501,8 +501,8 @@ static func _refresh_sell_receipt_panel(ho: Control) -> void:
 	sum_lines.append("──────────────────────────")
 	sum_lines.append("%s선택 품목: %d슬롯 (총 %d개)" % [ic_box, valid_cnt, total_units])
 	if loss_rubles > 0:
-		sum_lines.append("%s대량 매각 시세 하락: -%d RUB (-%.1f%%)" % [ic_down, loss_rubles, loss_pct])
-	sum_lines.append("%s예상 정산 금액: %d RUB" % [ic_money, final_rubles])
+		sum_lines.append("%s대량 매각 시세 하락: -%d SCR (-%.1f%%)" % [ic_down, loss_rubles, loss_pct])
+	sum_lines.append("%s예상 정산 금액: %d SCR" % [ic_money, final_rubles])
 	ho.sell_receipt_summary_lbl.text = "\n".join(sum_lines)
 	ho.sell_receipt_summary_lbl.add_theme_color_override("default_color", Color(1.0, 0.85, 0.35) if loss_rubles > 0 else Color(0.88, 0.96, 0.92))
 	ho.sell_bulk_btn.disabled = (valid_cnt <= 0)
@@ -736,7 +736,7 @@ static func buy_item(ho: Control, item_id: String, amount: int, price: int) -> v
 	if FleaMarket:
 		FleaMarket.record_player_purchase(item_id, added)
 	if remaining > 0 and EventBus.has_signal("event_logged"):
-		EventBus.event_logged.emit("[icon:warn] 공간이 부족하여 %d/%d개만 구매했습니다. (%d RUB 결제)" % [added, amount, actual_cost])
+		EventBus.event_logged.emit("[icon:warn] 공간이 부족하여 %d/%d개만 구매했습니다. (%d SCR 결제)" % [added, amount, actual_cost])
 	ho._update_money_label()
 
 	if SoundManager: SoundManager.play("menu_select")

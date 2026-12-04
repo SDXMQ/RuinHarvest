@@ -50,12 +50,12 @@ static func perform_item_repair(win: Control, item: Dictionary, slot_ref: String
 		item["max_durability"] = new_max_dur
 		item["durability"] = new_max_dur
 		if EventBus.has_signal("event_logged"):
-			EventBus.event_logged.emit("[icon:tools] [%s] 야전 응급 수리 완료! (-%d RUB, 최대 내구도 %.0f → %.0f)" % [item_name, repair_cost, max_dur, new_max_dur])
+			EventBus.event_logged.emit("[icon:tools] [%s] 야전 응급 수리 완료! (-%d SCR, 최대 내구도 %.0f → %.0f)" % [item_name, repair_cost, max_dur, new_max_dur])
 	else:
 		item["max_durability"] = max_dur
 		item["durability"] = max_dur
 		if EventBus.has_signal("event_logged"):
-			EventBus.event_logged.emit("[icon:wrench_blue] [%s] 은신처 정밀 수리 완료! (-%d RUB, 내구도 %.0f/%.0f)" % [item_name, repair_cost, max_dur, max_dur])
+			EventBus.event_logged.emit("[icon:wrench_blue] [%s] 은신처 정밀 수리 완료! (-%d SCR, 내구도 %.0f/%.0f)" % [item_name, repair_cost, max_dur, max_dur])
 
 	if win.inventory_grid:
 		win.inventory_grid.grid_changed.emit()
@@ -181,7 +181,7 @@ static func show_context_menu(win: Control, item: Dictionary, source_type: Strin
 	if max_dur > 0 and missing_dur > 0.5:
 		var is_field_repair: bool = (GameManager != null and GameManager.current_state == GameManager.GameState.IN_GAME)
 		var repair_cost: int = int(ceil(missing_dur * (15.0 if is_field_repair else 10.0)))
-		var repair_txt: String = ("야전 응급 수리 (%d RUB | 최대 -10%%)" if is_field_repair else "수리하기 (%d RUB)") % repair_cost
+		var repair_txt: String = ("야전 응급 수리 (%d SCR | 최대 -10%%)" if is_field_repair else "수리하기 (%d SCR)") % repair_cost
 		var user_funds: int = get_player_rubles()
 		if user_funds < repair_cost:
 			repair_txt += " (잔액 부족)"

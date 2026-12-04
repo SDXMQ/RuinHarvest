@@ -64,11 +64,11 @@ theme_override_constants/v_separation = 6
 
 [node name="AddMoney10kBtn" type="Button" parent="Center/Panel/VBox/CheatToolbar"]
 layout_mode = 2
-text = "+1만 루블"
+text = "+1만 스크립"
 
 [node name="AddMoney100kBtn" type="Button" parent="Center/Panel/VBox/CheatToolbar"]
 layout_mode = 2
-text = "+10만 루블"
+text = "+10만 스크립"
 
 [node name="HealAllBtn" type="Button" parent="Center/Panel/VBox/CheatToolbar"]
 layout_mode = 2

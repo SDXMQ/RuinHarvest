@@ -101,9 +101,9 @@ func _build_radio_content() -> void:
 	supply_drop_btn.name = "EmergencySupplyBtn"
 	supply_drop_btn.custom_minimum_size = Vector2(0, 38)
 	if UiIconManager:
-		UiIconManager.set_button(supply_drop_btn, "drone", "긴급 탄약·의료 드론 투하 호출 (%d RUB)" % SUPPLY_DROP_COST, 16)
+		UiIconManager.set_button(supply_drop_btn, "drone", "긴급 탄약·의료 드론 투하 호출 (%d SCR)" % SUPPLY_DROP_COST, 16)
 	else:
-		supply_drop_btn.text = "긴급 탄약·의료 드론 투하 호출 (%d RUB)" % SUPPLY_DROP_COST
+		supply_drop_btn.text = "긴급 탄약·의료 드론 투하 호출 (%d SCR)" % SUPPLY_DROP_COST
 	supply_drop_btn.pressed.connect(func():
 		request_emergency_supply_drop()
 	)
@@ -126,9 +126,9 @@ func _build_radio_content() -> void:
 	fulton_extract_btn.name = "FultonExtractBtn"
 	fulton_extract_btn.custom_minimum_size = Vector2(0, 38)
 	if UiIconManager:
-		UiIconManager.set_button(fulton_extract_btn, "fulton", "선택 아이템 은신처 즉시 회수 (%d RUB)" % FULTON_EXTRACT_COST, 16)
+		UiIconManager.set_button(fulton_extract_btn, "fulton", "선택 아이템 은신처 즉시 회수 (%d SCR)" % FULTON_EXTRACT_COST, 16)
 	else:
-		fulton_extract_btn.text = "선택 아이템 은신처 즉시 회수 (%d RUB)" % FULTON_EXTRACT_COST
+		fulton_extract_btn.text = "선택 아이템 은신처 즉시 회수 (%d SCR)" % FULTON_EXTRACT_COST
 	fulton_extract_btn.pressed.connect(func():
 		if fulton_option_btn and fulton_option_btn.selected >= 0 and fulton_option_btn.selected < fulton_uid_list.size():
 			request_fulton_extract_item(fulton_uid_list[fulton_option_btn.selected])
@@ -186,11 +186,11 @@ func _determine_preferred_ammo() -> String:
 func _refresh_drone_ops_ui() -> void:
 	var cur_rub := _get_player_rubles()
 	if funds_label:
-		funds_label.text = "보유 자금: %d RUB" % cur_rub
+		funds_label.text = "보유 자금: %d SCR" % cur_rub
 
 	if supply_drop_btn:
 		supply_drop_btn.disabled = (player == null or cur_rub < SUPPLY_DROP_COST)
-		var drop_txt := "긴급 탄약·의료 드론 투하 호출 (%d RUB)%s" % [
+		var drop_txt := "긴급 탄약·의료 드론 투하 호출 (%d SCR)%s" % [
 			SUPPLY_DROP_COST,
 			" [잔액 부족]" if cur_rub < SUPPLY_DROP_COST else ""
 		]
@@ -242,7 +242,7 @@ func _refresh_drone_ops_ui() -> void:
 
 	if fulton_extract_btn:
 		fulton_extract_btn.disabled = (fulton_uid_list.is_empty() or cur_rub < FULTON_EXTRACT_COST)
-		var fulton_txt := "선택 아이템 은신처 즉시 회수 (%d RUB)%s" % [
+		var fulton_txt := "선택 아이템 은신처 즉시 회수 (%d SCR)%s" % [
 			FULTON_EXTRACT_COST,
 			" [잔액 부족]" if cur_rub < FULTON_EXTRACT_COST else ""
 		]
@@ -264,7 +264,7 @@ func request_emergency_supply_drop() -> bool:
 	if player == null:
 		return false
 	if not _deduct_player_rubles(SUPPLY_DROP_COST):
-		_set_feedback("warn", "잔액이 부족합니다. (필요: %d RUB)" % SUPPLY_DROP_COST, Color(1.0, 0.4, 0.4))
+		_set_feedback("warn", "잔액이 부족합니다. (필요: %d SCR)" % SUPPLY_DROP_COST, Color(1.0, 0.4, 0.4))
 		return false
 
 	var pref_ammo := _determine_preferred_ammo()
@@ -290,7 +290,7 @@ func request_emergency_supply_drop() -> bool:
 	if SoundManager:
 		SoundManager.play("craft_complete")
 	if EventBus.has_signal("event_logged"):
-		EventBus.event_logged.emit("[icon:star][icon:drone] [긴급 드론 보급] %d RUB 결제 완료! %s 탄약 및 응급 의료품 보급함이 투하됩니다!" % [SUPPLY_DROP_COST, pref_ammo])
+		EventBus.event_logged.emit("[icon:star][icon:drone] [긴급 드론 보급] %d SCR 결제 완료! %s 탄약 및 응급 의료품 보급함이 투하됩니다!" % [SUPPLY_DROP_COST, pref_ammo])
 	_set_feedback("check", "긴급 보급 드론 호출 완료! (%s x60 + 의료품 투하)" % pref_ammo, Color(0.45, 0.95, 0.6))
 	_refresh_drone_ops_ui()
 	return true
@@ -303,7 +303,7 @@ func request_fulton_extract_item(item_uid: String) -> bool:
 	if target_item.is_empty():
 		return false
 	if _get_player_rubles() < FULTON_EXTRACT_COST:
-		_set_feedback("warn", "잔액이 부족합니다. (필요: %d RUB)" % FULTON_EXTRACT_COST, Color(1.0, 0.4, 0.4))
+		_set_feedback("warn", "잔액이 부족합니다. (필요: %d SCR)" % FULTON_EXTRACT_COST, Color(1.0, 0.4, 0.4))
 		return false
 
 	var stash_entry: Dictionary = target_item.duplicate(true)
@@ -329,7 +329,7 @@ func request_fulton_extract_item(item_uid: String) -> bool:
 			return false
 
 	if not _deduct_player_rubles(FULTON_EXTRACT_COST):
-		_set_feedback("warn", "잔액이 부족합니다. (필요: %d RUB)" % FULTON_EXTRACT_COST, Color(1.0, 0.4, 0.4))
+		_set_feedback("warn", "잔액이 부족합니다. (필요: %d SCR)" % FULTON_EXTRACT_COST, Color(1.0, 0.4, 0.4))
 		return false
 
 	grid.remove_item_by_uid(item_uid)

@@ -2,7 +2,7 @@
 class_name ContainerPopupWindow
 extends PanelContainer
 
-## 타르코프식 중첩 컨테이너('가방 안 가방' / 조끼 / 특수 보관함) 드래그 가능 팝업 창
+## 중첩 컨테이너('가방 안 가방' / 조끼 / 특수 보관함) 드래그 가능 팝업 창
 
 signal popup_closed(container_uid: String)
 signal popup_grid_changed(container_uid: String)

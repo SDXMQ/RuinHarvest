@@ -383,7 +383,7 @@ static func draw_tactical_compass(
 				if cur_rub < 3000:
 					pt_col = Color(0.55, 0.55, 0.58, 0.55)
 					txt_col = Color(0.95, 0.42, 0.42, 0.78)
-					lock_suffix = " [잠김: 3,000R 필요]"
+					lock_suffix = " [잠김: 3,000 SCR 필요]"
 				else:
 					pt_col = Color(1.0, 0.82, 0.15)
 					txt_col = Color(1.0, 0.9, 0.3)

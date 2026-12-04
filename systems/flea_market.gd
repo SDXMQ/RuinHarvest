@@ -101,7 +101,7 @@ func _build_daily_bounties(target_day: int) -> Array[Dictionary]:
 			pool.append(cand)
 	if pool.is_empty():
 		for k in ItemDatabase.items.keys():
-			if not (String(k) in ["Scav 식별줄(Dogtag)", "Scav 인식표"]):
+			if not (String(k) in ["Scav 식별줄(Dogtag)", "Scav 인식표", "넝마단 인식표"]):
 				pool.append(String(k))
 	var chosen: Array[String] = []
 	var count_to_pick: int = min(2, pool.size())
@@ -297,11 +297,11 @@ func refresh_listings(in_game_day: int) -> void:
 	for cand in RARE_MARKET_POOL:
 		var resolved := _resolve_id(cand)
 		if ItemDatabase and (ItemDatabase.items.has(resolved) or WeaponPartsDatabase.PARTS.has(resolved) or WeaponPartsDatabase.RECEIVERS.has(resolved)):
-			if not (resolved in ["Scav 식별줄(Dogtag)", "Scav 인식표"]) and not (resolved in pool):
+			if not (resolved in ["Scav 식별줄(Dogtag)", "Scav 인식표", "넝마단 인식표"]) and not (resolved in pool):
 				pool.append(resolved)
 	if pool.is_empty():
 		for k in _get_all_known_item_ids():
-			if not (k in ["Scav 식별줄(Dogtag)", "Scav 인식표"]):
+			if not (k in ["Scav 식별줄(Dogtag)", "Scav 인식표", "넝마단 인식표"]):
 				pool.append(k)
 	
 	# 6~8개 내외 희소·고부가가치 매물 선정 (결정론적 셔플)
@@ -457,7 +457,7 @@ func _remove_player_listing_mirror(player_listing_id: int) -> void:
 
 func register_item(item_name: String, count: int, price: int, upfront_fee_paid: bool = false, custom_data: Dictionary = {}) -> bool:
 	var resolved := _resolve_id(item_name)
-	if resolved in ["Scav 식별줄(Dogtag)", "Scav 인식표"] or item_name in ["Scav 식별줄(Dogtag)", "Scav 인식표"]:
+	if resolved in ["Scav 식별줄(Dogtag)", "Scav 인식표", "넝마단 인식표"] or item_name in ["Scav 식별줄(Dogtag)", "Scav 인식표", "넝마단 인식표"]:
 		return false
 	if player_listings.size() >= MAX_PLAYER_LISTINGS:
 		return false

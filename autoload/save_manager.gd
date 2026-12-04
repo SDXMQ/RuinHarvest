@@ -6,6 +6,13 @@ extends Node
 var SAVE_DIR: String = UserDataPaths.root() + "saves"
 var LEGACY_BACKUP_DIR: String = UserDataPaths.root() + "saves/legacy_backups"
 const SAVE_VERSION_CURRENT: int = 3
+## 이름이 바뀐 아이템 id (구 id → 새 id). 불러올 때 세이브 전체에서 교체한다.
+const RENAMED_ITEM_IDS: Dictionary = {
+	"Scav 인식표": "넝마단 인식표",
+	"Scav 인식표 (Dogtag)": "넝마단 인식표",
+	"Scav 식별줄(Dogtag)": "넝마단 인식표",
+	"Scav_인식표": "넝마단 인식표",
+}
 
 func _ready() -> void:
 	ensure_save_dir()
@@ -226,10 +233,32 @@ func _migrate_save_data(data: Dictionary) -> Dictionary:
 		if not data["hideout"].has("upgrades"): data["hideout"]["upgrades"] = {}
 		if not data["hideout"].has("completed_quests"): data["hideout"]["completed_quests"] = []
 	HideoutProgression.ensure_shelter_defense_state(data)
+	data = rename_legacy_item_ids(data)
 	if ver < SAVE_VERSION_CURRENT:
 		data["save_version"] = SAVE_VERSION_CURRENT
 	data["game_version"] = VersionUtils.get_app_version()
 	return data
+
+## 세이브 데이터 안의 구 아이템 id(값의 "id"/"name"과 딕셔너리 키)를 새 id로 바꾼다. 여러 번 실행해도 안전.
+func rename_legacy_item_ids(value: Variant) -> Variant:
+	if value is Dictionary:
+		var out: Dictionary = {}
+		for k in value.keys():
+			var new_key = k
+			if k is String and RENAMED_ITEM_IDS.has(k):
+				new_key = RENAMED_ITEM_IDS[k]
+			var v = value[k]
+			if (k == "id" or k == "name") and v is String and RENAMED_ITEM_IDS.has(v):
+				out[new_key] = RENAMED_ITEM_IDS[v]
+			else:
+				out[new_key] = rename_legacy_item_ids(v)
+		return out
+	if value is Array:
+		var arr: Array = []
+		for v in value:
+			arr.append(RENAMED_ITEM_IDS[v] if (v is String and RENAMED_ITEM_IDS.has(v)) else rename_legacy_item_ids(v))
+		return arr
+	return value
 
 func delete_save(slot_name: String) -> bool:
 	ensure_save_dir()
