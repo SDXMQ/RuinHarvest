@@ -75,6 +75,14 @@ func _ready() -> void:
 			embed_lbl.add_theme_font_size_override("font_size", 11)
 			embed_lbl.add_theme_color_override("font_color", Color(0.88, 0.80, 0.55))
 			video_vbox.add_child(embed_lbl)
+		_add_setting_toggle(video_vbox, "PostProcessBtn", "후처리 효과 (비네트·블룸·색수차)", "enable_post_process",
+			"화면 후처리 셰이더를 켜거나 끕니다. 저사양 PC에서는 끄면 프레임이 개선됩니다.")
+		_add_setting_toggle(video_vbox, "ShowFpsBtn", "성능 정보 표시 (FPS·좌표)", "show_fps",
+			"레이드 화면 우상단에 FPS와 현재 좌표를 표시합니다.")
+	var gameplay_vbox: VBoxContainer = get_node_or_null("Panel/VBox/TabContainer/게임플레이/VBox") as VBoxContainer
+	if gameplay_vbox:
+		_add_setting_toggle(gameplay_vbox, "ScreenShakeBtn", "화면 흔들림", "screen_shake",
+			"폭발·피격·사격 시 화면 흔들림을 켜거나 끕니다. 멀미가 있다면 끄는 것을 권장합니다.")
 			
 	# 로그 개수 슬라이더 초기화
 	if GameSettings:
@@ -107,6 +115,21 @@ func _ready() -> void:
 	if close_btn:
 		close_btn.pressed.connect(_on_close_pressed)
 	_setup_version_tab()
+
+## GameSettings의 bool 속성 하나를 즉시 저장되는 CheckButton으로 연결한다.
+func _add_setting_toggle(parent: Control, node_name: String, label_text: String, setting_key: String, tooltip: String = "") -> CheckButton:
+	var btn := CheckButton.new()
+	btn.name = node_name
+	btn.text = label_text
+	btn.tooltip_text = tooltip
+	btn.button_pressed = bool(GameSettings.get(setting_key)) if GameSettings else false
+	btn.toggled.connect(func(on: bool):
+		if GameSettings:
+			GameSettings.set(setting_key, on)
+			GameSettings.save_settings()
+	)
+	parent.add_child(btn)
+	return btn
 
 func _setup_version_tab() -> void:
 	var tab_cont := get_node_or_null("Panel/VBox/TabContainer") as TabContainer
