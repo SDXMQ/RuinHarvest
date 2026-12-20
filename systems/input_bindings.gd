@@ -5,9 +5,12 @@ extends RefCounted
 ## 게임 조작의 단일 출처.
 ## - 각 액션의 기본 키보드/마우스/게임패드 입력을 InputMap에 등록
 ## - 키보드·마우스 입력은 플레이어가 다시 지정할 수 있고, 결과는 GameSettings.custom_bindings로 저장
-## - 게임패드 입력은 고정(Xbox 배치 기준, 다른 패드는 SDL 매핑으로 동일 위치)
+## - 게임패드 입력도 다시 지정할 수 있고(버튼 번호 PAD #n 기준), 결과는 GameSettings.custom_pad_bindings로 저장
+##   기본값은 Xbox 배치 번호. 매핑이 알려지지 않은 패드는 기기마다 번호가 달라 직접 지정해야 한다.
 
 const STICK_DEADZONE: float = 0.25
+## 패드 축을 입력으로 지정할 때 이만큼 이상 기울여야 인정
+const PAD_AXIS_CAPTURE_THRESHOLD: float = 0.6
 
 ## id: InputMap 액션 이름 / label: 설정 화면 표시 이름 / rebind: 설정 화면에서 변경 가능 여부
 ## keys: 물리 키코드 / mouse: 마우스 버튼 / joy_buttons: 패드 버튼 / joy_axes: [축, 방향(-1/1)]
@@ -88,14 +91,9 @@ static func _default_kbm_events(spec: Dictionary) -> Array:
 static func _default_joy_events(spec: Dictionary) -> Array:
 	var out: Array = []
 	for b in spec.get("joy_buttons", []):
-		var jb := InputEventJoypadButton.new()
-		jb.button_index = int(b) as JoyButton
-		out.append(jb)
+		out.append(make_pad_button_event(int(b)))
 	for pair in spec.get("joy_axes", []):
-		var jm := InputEventJoypadMotion.new()
-		jm.axis = int(pair[0]) as JoyAxis
-		jm.axis_value = float(pair[1])
-		out.append(jm)
+		out.append(make_pad_axis_event(int(pair[0]), float(pair[1])))
 	return out
 
 static func _action_has_equivalent(action: String, ev: InputEvent) -> bool:
@@ -150,6 +148,8 @@ static func reset_action(action: String) -> void:
 static func reset_all() -> void:
 	for spec in get_rebindable_actions():
 		reset_action(spec["id"])
+	for spec in ACTIONS:
+		reset_pad_action(spec["id"])
 
 ## 다른 액션이 이미 같은 입력을 쓰고 있으면 그 액션 id, 없으면 "".
 static func find_conflict(action: String, ev: InputEvent) -> String:
@@ -169,6 +169,62 @@ static func get_kbm_events(action: String) -> Array:
 				out.append(ev)
 	return out
 
+# ── 게임패드 지정 ───────────────────────────────────────
+## 모든 액션은 패드 입력을 다시 지정할 수 있다(일시정지·조준 포함).
+
+static func is_pad_event(ev: InputEvent) -> bool:
+	return ev is InputEventJoypadButton or ev is InputEventJoypadMotion
+
+static func make_pad_button_event(button: int) -> InputEventJoypadButton:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button as JoyButton
+	return ev
+
+static func make_pad_axis_event(axis: int, direction: float) -> InputEventJoypadMotion:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis as JoyAxis
+	ev.axis_value = 1.0 if direction >= 0.0 else -1.0
+	return ev
+
+static func get_pad_events(action: String) -> Array:
+	var out: Array = []
+	if InputMap.has_action(action):
+		for ev in InputMap.action_get_events(action):
+			if is_pad_event(ev):
+				out.append(ev)
+	return out
+
+## 액션의 패드 입력을 events로 교체한다(키보드·마우스 입력은 유지).
+static func set_pad_events(action: String, events: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.2)
+	for existing in InputMap.action_get_events(action):
+		if is_pad_event(existing):
+			InputMap.action_erase_event(action, existing)
+	for ev in events:
+		InputMap.action_add_event(action, ev)
+
+static func reset_pad_action(action: String) -> void:
+	set_pad_events(action, _default_joy_events(get_action_spec(action)))
+
+## 다른 액션이 이미 같은 패드 입력을 쓰고 있으면 그 액션 id, 없으면 "".
+static func find_pad_conflict(action: String, ev: InputEvent) -> String:
+	for spec in ACTIONS:
+		var other: String = spec["id"]
+		if other == action or not InputMap.has_action(other):
+			continue
+		if _action_has_equivalent(other, ev):
+			return other
+	return ""
+
+static func get_pad_binding_text(action: String) -> String:
+	var parts: PackedStringArray = []
+	for ev in get_pad_events(action):
+		var t := event_to_text(ev)
+		if t != "" and not parts.has(t):
+			parts.append(t)
+	return " / ".join(parts) if parts.size() > 0 else "(미지정)"
+
 # ── 직렬화 ─────────────────────────────────────────────
 
 static func serialize_event(ev: InputEvent) -> Dictionary:
@@ -177,6 +233,11 @@ static func serialize_event(ev: InputEvent) -> Dictionary:
 		return {"type": "key", "code": int(k.physical_keycode if k.physical_keycode != 0 else k.keycode)}
 	if ev is InputEventMouseButton:
 		return {"type": "mouse", "button": int((ev as InputEventMouseButton).button_index)}
+	if ev is InputEventJoypadButton:
+		return {"type": "joy_button", "button": int((ev as InputEventJoypadButton).button_index)}
+	if ev is InputEventJoypadMotion:
+		var m := ev as InputEventJoypadMotion
+		return {"type": "joy_axis", "axis": int(m.axis), "dir": 1 if m.axis_value >= 0.0 else -1}
 	return {}
 
 static func deserialize_event(d: Dictionary) -> InputEvent:
@@ -185,6 +246,12 @@ static func deserialize_event(d: Dictionary) -> InputEvent:
 			return make_key_event(int(d.get("code", 0))) if int(d.get("code", 0)) != 0 else null
 		"mouse":
 			return make_mouse_event(int(d.get("button", 0))) if int(d.get("button", 0)) != 0 else null
+		"joy_button":
+			var b := int(d.get("button", -1))
+			return make_pad_button_event(b) if b >= 0 and b < JOY_BUTTON_MAX else null
+		"joy_axis":
+			var a := int(d.get("axis", -1))
+			return make_pad_axis_event(a, float(d.get("dir", 1))) if a >= 0 and a < JOY_AXIS_MAX else null
 	return null
 
 ## 기본값과 다른 액션만 저장한다.
@@ -214,6 +281,33 @@ static func apply_custom_bindings(data: Dictionary) -> void:
 					events.append(ev)
 		set_kbm_events(String(action), events)
 
+## 패드 입력 중 기본값과 다른 액션만 저장한다.
+static func export_custom_pad_bindings() -> Dictionary:
+	var out: Dictionary = {}
+	for spec in ACTIONS:
+		var action: String = spec["id"]
+		var cur: Array = []
+		for ev in get_pad_events(action):
+			cur.append(serialize_event(ev))
+		var def: Array = []
+		for ev in _default_joy_events(spec):
+			def.append(serialize_event(ev))
+		if JSON.stringify(cur) != JSON.stringify(def):
+			out[action] = cur
+	return out
+
+static func apply_custom_pad_bindings(data: Dictionary) -> void:
+	for action in data.keys():
+		if get_action_spec(String(action)).is_empty() or not (data[action] is Array):
+			continue
+		var events: Array = []
+		for d in data[action]:
+			if d is Dictionary:
+				var ev := deserialize_event(d)
+				if ev and is_pad_event(ev):
+					events.append(ev)
+		set_pad_events(String(action), events)
+
 # ── 표시 ──────────────────────────────────────────────
 
 static func event_to_text(ev: InputEvent) -> String:
@@ -234,6 +328,11 @@ static func event_to_text(ev: InputEvent) -> String:
 			MOUSE_BUTTON_XBUTTON1: return "마우스 4"
 			MOUSE_BUTTON_XBUTTON2: return "마우스 5"
 		return "마우스 %d" % int((ev as InputEventMouseButton).button_index)
+	if ev is InputEventJoypadButton:
+		return "PAD #%d" % int((ev as InputEventJoypadButton).button_index)
+	if ev is InputEventJoypadMotion:
+		var m := ev as InputEventJoypadMotion
+		return ("PAD 축 %d+" if m.axis_value >= 0.0 else "PAD 축 %d-") % int(m.axis)
 	return ""
 
 static func get_binding_text(action: String) -> String:

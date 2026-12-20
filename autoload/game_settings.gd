@@ -345,6 +345,7 @@ var screen_shake: bool = true
 var particles_quality: int = 2 # 0: 끄기, 1: 30%, 2: 70%, 3: 100%
 var max_event_logs: int = 3 # 왼쪽 HUD 이벤트 로그 최대 표시 개수
 var custom_bindings: Dictionary = {} # 플레이어가 바꾼 키보드·마우스 조작 (InputBindings 직렬화 형식)
+var custom_pad_bindings: Dictionary = {} # 플레이어가 바꾼 게임패드 조작 (PAD #번호, 같은 직렬화 형식)
 var movement_mode: int = 0 # 0: 기본 이동 (화면 상하좌우 WASD), 1: 시선 기준 이동 (마우스 방향 WASD)
 
 # 버전·업데이트·패치노트·튜토리얼 상태
@@ -492,6 +493,7 @@ func apply_audio_settings() -> void:
 ## 현재 InputMap의 키 설정을 custom_bindings로 반영하고 저장한다.
 func save_input_bindings() -> void:
 	custom_bindings = InputBindings.export_custom_bindings()
+	custom_pad_bindings = InputBindings.export_custom_pad_bindings()
 	save_settings()
 
 func save_settings() -> void:
@@ -510,6 +512,7 @@ func save_settings() -> void:
 		"max_event_logs": max_event_logs,
 		"movement_mode": movement_mode,
 		"custom_bindings": custom_bindings,
+		"custom_pad_bindings": custom_pad_bindings,
 		"auto_update_enabled": auto_update_enabled,
 		"pinned_version_tag": pinned_version_tag,
 		"last_seen_patch_version": last_seen_patch_version,
@@ -553,6 +556,9 @@ func load_settings() -> void:
 			var cb = d.get("custom_bindings", {})
 			custom_bindings = cb if cb is Dictionary else {}
 			InputBindings.apply_custom_bindings(custom_bindings)
+			var cpb = d.get("custom_pad_bindings", {})
+			custom_pad_bindings = cpb if cpb is Dictionary else {}
+			InputBindings.apply_custom_pad_bindings(custom_pad_bindings)
 			auto_update_enabled = bool(d.get("auto_update_enabled", auto_update_enabled))
 			pinned_version_tag = String(d.get("pinned_version_tag", pinned_version_tag)).strip_edges()
 			last_seen_patch_version = String(d.get("last_seen_patch_version", last_seen_patch_version)).strip_edges()

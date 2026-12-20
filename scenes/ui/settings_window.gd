@@ -27,8 +27,11 @@ var resolutions: Array[Vector2i] = [
 var integer_scale_btn: CheckButton = null
 var _auto_update_btn: CheckButton = null
 var _pin_legacy_btn: CheckButton = null
-var _binding_buttons: Dictionary = {} # action id -> Button
+var _binding_buttons: Dictionary = {} # action id -> Button (키보드·마우스)
+var _pad_binding_buttons: Dictionary = {} # action id -> Button (게임패드)
 var _capturing_action: String = ""
+var _capturing_pad: bool = false
+var _pad_axis_rest: Dictionary = {} # Vector2i(device, axis) -> 지정 시작 때 축 값(가만히 있어도 -1인 트리거 대비)
 var _controls_hint: Label = null
 
 const VersionManagerWindowScript = preload("res://scenes/ui/version_manager_window.gd")
@@ -186,12 +189,18 @@ func _setup_controls_tab() -> void:
 	vbox.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.name = "BindingGrid"
-	grid.columns = 2
+	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 4)
 	scroll.add_child(grid)
-	for spec in InputBindings.get_rebindable_actions():
+	for header in ["", "키보드·마우스", "게임패드"]:
+		var h := Label.new()
+		h.text = header
+		h.add_theme_font_size_override("font_size", 11)
+		h.add_theme_color_override("font_color", Color(0.75, 0.75, 0.7))
+		grid.add_child(h)
+	for spec in InputBindings.ACTIONS:
 		var action: String = spec["id"]
 		var lbl := Label.new()
 		lbl.text = String(spec["label"])
@@ -202,16 +211,30 @@ func _setup_controls_tab() -> void:
 		btn.name = "Bind_" + action
 		btn.custom_minimum_size = Vector2(150, 24)
 		btn.add_theme_font_size_override("font_size", 12)
-		btn.text = InputBindings.get_binding_text(action)
-		btn.pressed.connect(_begin_capture.bind(action))
+		if bool(spec.get("rebind", false)):
+			btn.text = InputBindings.get_binding_text(action)
+			btn.pressed.connect(_begin_capture.bind(action))
+			_binding_buttons[action] = btn
+		else:
+			# 일시정지(Esc)·스틱 조준은 키보드·마우스 쪽을 바꾸지 않는다
+			btn.text = InputBindings.get_binding_text(action) if not InputBindings.get_kbm_events(action).is_empty() else "-"
+			btn.disabled = true
 		grid.add_child(btn)
-		_binding_buttons[action] = btn
+		var pad_btn := Button.new()
+		pad_btn.name = "PadBind_" + action
+		pad_btn.custom_minimum_size = Vector2(110, 24)
+		pad_btn.add_theme_font_size_override("font_size", 12)
+		pad_btn.text = InputBindings.get_pad_binding_text(action)
+		pad_btn.pressed.connect(_begin_pad_capture.bind(action))
+		grid.add_child(pad_btn)
+		_pad_binding_buttons[action] = pad_btn
 
 	var reset_btn := Button.new()
 	reset_btn.name = "ResetBindingsBtn"
 	reset_btn.text = "모든 조작 기본값으로 복원"
 	reset_btn.pressed.connect(func():
 		_capturing_action = ""
+		_capturing_pad = false
 		InputBindings.reset_all()
 		if GameSettings:
 			GameSettings.save_input_bindings()
@@ -229,7 +252,7 @@ func _set_controls_hint(msg: String) -> void:
 	if not _controls_hint:
 		return
 	if msg == "":
-		msg = "버튼을 누른 뒤 새 키나 마우스 버튼을 입력하세요 (Esc: 취소). 게임패드 조작은 고정입니다."
+		msg = "버튼을 누른 뒤 새 키나 마우스 버튼을 입력하세요 (Esc: 취소). 게임패드는 PAD 번호로 지정합니다. 패드마다 버튼 번호가 다르니 직접 눌러 맞추세요."
 	_controls_hint.text = msg
 
 func _refresh_binding_buttons() -> void:
@@ -237,10 +260,15 @@ func _refresh_binding_buttons() -> void:
 		var btn: Button = _binding_buttons[action]
 		if is_instance_valid(btn):
 			btn.text = InputBindings.get_binding_text(action)
+	for action in _pad_binding_buttons.keys():
+		var pad_btn: Button = _pad_binding_buttons[action]
+		if is_instance_valid(pad_btn):
+			pad_btn.text = InputBindings.get_pad_binding_text(action)
 
 func _begin_capture(action: String) -> void:
 	_refresh_binding_buttons()
 	_capturing_action = action
+	_capturing_pad = false
 	var btn: Button = _binding_buttons.get(action)
 	if btn:
 		btn.text = "[ 입력 대기... ]"
@@ -268,6 +296,52 @@ func apply_captured_binding(action: String, ev: InputEvent) -> void:
 		GameSettings.save_input_bindings()
 	_refresh_binding_buttons()
 	_set_controls_hint(msg)
+
+func _begin_pad_capture(action: String) -> void:
+	_refresh_binding_buttons()
+	_capturing_action = action
+	_capturing_pad = true
+	_pad_axis_rest.clear()
+	for device in Input.get_connected_joypads():
+		for axis in JOY_AXIS_MAX:
+			_pad_axis_rest[Vector2i(device, axis)] = Input.get_joy_axis(device, axis)
+	var btn: Button = _pad_binding_buttons.get(action)
+	if btn:
+		btn.text = "[ 입력 대기... ]"
+	_set_controls_hint("'%s'에 지정할 패드 버튼을 누르거나 스틱·트리거를 끝까지 미세요. (Esc: 취소)" % String(InputBindings.get_action_spec(action).get("label", action)))
+
+## 패드 지정 확정. 다른 액션이 같은 입력을 쓰고 있으면 두 액션의 입력을 맞바꾼다.
+func apply_captured_pad_binding(action: String, ev: InputEvent) -> void:
+	var new_ev: InputEvent = InputBindings.deserialize_event(InputBindings.serialize_event(ev))
+	if new_ev == null or not InputBindings.is_pad_event(new_ev):
+		return
+	var previous: Array = InputBindings.get_pad_events(action)
+	var conflict := InputBindings.find_pad_conflict(action, new_ev)
+	InputBindings.set_pad_events(action, [new_ev])
+	var msg := "'%s' → %s" % [String(InputBindings.get_action_spec(action).get("label", action)), InputBindings.event_to_text(new_ev)]
+	if conflict != "":
+		var remaining: Array = []
+		for e in InputBindings.get_pad_events(conflict):
+			if InputBindings.find_pad_conflict(conflict, e) != action:
+				remaining.append(e)
+		if remaining.is_empty() and previous.size() > 0:
+			remaining.append(previous[0])
+		InputBindings.set_pad_events(conflict, remaining)
+		msg += "  (겹치던 '%s'은(는) %s(으)로 변경)" % [String(InputBindings.get_action_spec(conflict).get("label", conflict)), InputBindings.get_pad_binding_text(conflict)]
+	if GameSettings:
+		GameSettings.save_input_bindings()
+	_refresh_binding_buttons()
+	_set_controls_hint(msg)
+
+## 패드 지정 중 받은 입력이 지정할 만한 것이면 true(버튼 누름, 또는 축을 충분히 민 경우).
+func _is_pad_capture_event(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return event.pressed
+	if event is InputEventJoypadMotion:
+		var m := event as InputEventJoypadMotion
+		var rest: float = float(_pad_axis_rest.get(Vector2i(m.device, int(m.axis)), 0.0))
+		return absf(m.axis_value) >= InputBindings.PAD_AXIS_CAPTURE_THRESHOLD and absf(m.axis_value - rest) >= InputBindings.PAD_AXIS_CAPTURE_THRESHOLD
+	return false
 
 func _setup_version_tab() -> void:
 	var tab_cont := get_node_or_null("Panel/VBox/TabContainer") as TabContainer
@@ -416,6 +490,24 @@ func _on_volume_changed(bus_name: String, value: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _capturing_action != "" and _capturing_pad:
+		if InputBindings.is_pad_event(event):
+			# 지정 중에는 패드 입력이 메뉴 이동·버튼 누름으로 새지 않게 모두 막는다
+			if _is_pad_capture_event(event):
+				var pad_action := _capturing_action
+				_capturing_action = ""
+				_capturing_pad = false
+				apply_captured_pad_binding(pad_action, event)
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		elif event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_ESCAPE or event.keycode == KEY_ESCAPE):
+			_capturing_action = ""
+			_capturing_pad = false
+			_refresh_binding_buttons()
+			_set_controls_hint("변경을 취소했습니다.")
+			if get_viewport():
+				get_viewport().set_input_as_handled()
 		return
 	if _capturing_action != "":
 		var is_key: bool = event is InputEventKey and event.pressed and not event.echo
